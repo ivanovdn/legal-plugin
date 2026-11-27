@@ -46,13 +46,14 @@ Reminder: the playbook above is the ceiling for legal substance. The chat rules 
 
 
 # Order in which bundle files are concatenated to form the system message.
-# Rationale: role → guiding principles → scoring vocabulary (risk + approvers) →
-# output spec → procedure → external comments → catalogue (selection + clause-bank)
-# → per-type rules → No-Signature Gate (last so it's the most-recent instruction
-# the model reads before producing output).
-# See docs/playbook_cross_reference.md for which file owns which concern.
+# Rationale: how to use the playbook → guiding principles → scoring vocabulary
+# (risk + approvers) → output spec → procedure → external comments → catalogue
+# (selection + clause-bank) → per-type rules → the type's signature check (last so
+# it's the most-recent instruction the model reads before producing output; since
+# playbook v1.1 each type has its own, from its skill's "Before signature").
+# See docs/playbook_cross_reference.md for which source each file comes from.
 BUNDLE_ORDER = (
-    "global/role_and_golden_rules.md",
+    "global/how_to_use.md",
     "global/core_principles.md",
     "global/risk_rating.md",
     "global/approval_matrix.md",
@@ -63,7 +64,7 @@ BUNDLE_ORDER = (
     "global/clause_bank.md",
     "<type>/SKILL.md",
     "<type>/playbook_matrix.md",
-    "global/no_signature_checklist.md",
+    "<type>/signature_gate.md",
 )
 
 SUPPORTED_CONTRACT_TYPES = ("nda", "msa", "sow", "baa")

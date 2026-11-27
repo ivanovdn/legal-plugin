@@ -1116,14 +1116,14 @@ def test_contract_review_loads_per_type_bundle_in_system_prompt():
     assert sys_msg.startswith("STRICT INSTRUCTION")
     assert "PLAYBOOK END" in sys_msg
     # Global sections
-    assert "# Core Contracting Principles" in sys_msg
-    assert "# Risk Rating and Escalation" in sys_msg
-    assert "# Approval Matrix" in sys_msg
+    assert "## 2. Core Contracting Principles" in sys_msg
+    assert "## 3. Risk Rating and Escalation System" in sys_msg
+    assert "## 9. Approval Matrix" in sys_msg
     assert "# Required Final Output Format" in sys_msg
-    assert "# AI Review Procedure" in sys_msg
+    assert "## 10. AI Review Procedure" in sys_msg
     # Per-type pieces (NDA)
     assert "NDA-001" in sys_msg  # from the NDA clause matrix
-    assert "# NDA Playbook Matrix" in sys_msg
+    assert "## 7. NDA / Mutual NDA Playbook" in sys_msg
     # No-signature gate language is present
     assert "DO NOT SEND FOR SIGNATURE" in sys_msg
 
@@ -1137,9 +1137,9 @@ def test_contract_review_msa_loads_msa_matrix():
     )
     result = contract_review(state)
     sys_msg = result["messages"][0]["content"]
-    assert "# MSA Playbook Matrix" in sys_msg
+    assert "## 5. Master Service Agreement Playbook" in sys_msg
     assert "MSA-001" in sys_msg
-    assert "# NDA Playbook Matrix" not in sys_msg
+    assert "## 7. NDA / Mutual NDA Playbook" not in sys_msg
 
 
 # --- contract_review: governing-MSA attachment (SOW-vs-MSA) ---
@@ -1526,7 +1526,7 @@ def test_sow_chat_with_no_msa_available_is_given_the_firms_msa_positions(monkeyp
     msgs, _ = _run_sow_chat(monkeypatch, msa_lookup=_no_msa)
     system = _system_text(msgs)
     assert "MSA-025 Liability cap" in system
-    assert "### 14. Limitation of liability" in system
+    assert "### Limitation of liability" in system
     assert "MSA-025" not in msgs[-1]["content"]
 
 
@@ -1590,16 +1590,19 @@ def test_msa_positions_hold_every_matrix_row_and_the_clause_rules():
     rows = re.findall(r"^\| (MSA-\d{3})", _MSA_MATRIX.read_text(encoding="utf-8"), re.M)
     assert len(rows) > 20
     assert [r for r in rows if r not in positions] == []
-    assert "## Source position" in positions
-    assert "### 17. Dispute resolution / law" in positions
+    # v1.1's MSA skill has no "Source position"; its clause rules state the model's positions.
+    assert "## Clause review rules" in positions
+    assert "### Limitation of liability" in positions
 
 
 def test_msa_positions_leave_out_the_msa_review_procedure():
-    # The MSA skill's own procedure (run an MSA review, its gate, its output
-    # format) would compete with the SOW playbook the turn is already following.
+    # The MSA skill's own procedure (choose a workflow, ratings, approvals, inputs,
+    # its gate and external comments) would compete with the SOW playbook the turn
+    # is already following.
     positions = _grounding_module.load_msa_positions()
-    for heading in ("## Mandatory behavior", "## Review workflow", "## No Signature Gate",
-                    "## Required output", "## Quality control checklist"):
+    for heading in ("## Choose the workflow", "## Shared review rules", "## Risk ratings",
+                    "## Approval owners", "## Confirm the inputs", "## External comments",
+                    "## Before signature"):
         assert heading not in positions, heading
 
 
@@ -1788,7 +1791,7 @@ def test_sow_chat_wraps_the_playbook_for_chat(monkeypatch):
     msgs, _ = _run_sow_chat(monkeypatch, msa_lookup=_no_msa)
     system = _system_text(msgs)
     assert _CHAT_CEILING_PREFIX in system
-    assert "# SOW Review Skill" in system
+    assert "# Trinetix SOW Skill" in system
     assert "produce ONLY what the playbook above instructs" not in system
 
 
@@ -1797,7 +1800,7 @@ def test_contract_review_keeps_the_review_wrapper(monkeypatch):
     state = _make_state(request="Review this contract.", uploaded_docs=[{"text": _SOW_SAMPLE}],
                         task_type="contract_review")
     systems = [m["content"] for m in contract_review(state)["messages"] if m["role"] == "system"]
-    playbook = next(c for c in systems if "# SOW Review Skill" in c)
+    playbook = next(c for c in systems if "# Trinetix SOW Skill" in c)
     assert playbook.startswith(_CEILING_PREFIX)
     assert playbook.endswith(_CEILING_SUFFIX)
 
@@ -1805,11 +1808,13 @@ def test_contract_review_keeps_the_review_wrapper(monkeypatch):
 def test_bundles_carry_no_skill_frontmatter():
     # Each SKILL.md's name/description block leaked into all four bundles:
     # the build notice above it hid it from the frontmatter strip.
-    for ctype in ("nda", "msa", "sow", "baa"):
+    titles = {"nda": "# Trinetix NDA Skill", "msa": "# Trinetix MSA Skill",
+              "sow": "# Trinetix SOW Skill", "baa": "# BAA Review Skill"}
+    for ctype, title in titles.items():
         bundle = load_bundle(_PLAYBOOK_ROOT, ctype)
         assert "\nname: " not in bundle, ctype
         assert "\ndescription: " not in bundle, ctype
-        assert f"# {ctype.upper()} Review Skill" in bundle
+        assert title in bundle, ctype
 
 
 def test_chat_rules_keep_edit_text_to_contract_language_and_legal_terms_to_the_playbook():

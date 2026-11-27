@@ -1,27 +1,44 @@
 # tests/test_build_playbook.py
 """Tests for scripts/build_playbook.py.
 
-The script is the seam between hand-authored legal materials and the in-prompt
-bundle. We verify it produces the expected layout, that key tables/sections
-land in the expected files, and that re-running on the same inputs is byte-
-identical (caching + audit + clean PR diffs).
+The script is the seam between the legal team's sources and the in-prompt
+bundle. Since v1.1 it reads the Markdown playbook and the NDA/MSA/SOW skills
+from data/contract_review_skills/v1.1/, the BAA skill and checklist from v1.0/,
+and the app-owned seven-table format from skills/contract_review/. We verify
+each bundle file comes from the right source, that the legal wording is only
+selected, reordered or trimmed (never rewritten), that the signature check is
+the last thing the model reads, that a renamed source heading fails loudly,
+and that re-running on the same inputs is byte-identical.
+See docs/superpowers/specs/2026-11-27-playbook-v1.1-content-design.md.
 """
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
+from scripts.build_playbook import (
+    NO_SIG_PLACEHOLDER_BLOCKER,
+    split_playbook,
+    split_skill,
+    strip_file_links,
+)
+from skills.base import _CEILING_SUFFIX, _clean_for_prompt, load_bundle
+
 
 ROOT = Path(__file__).resolve().parent.parent
 PLAYBOOK = ROOT / "skills" / "contract_review" / "playbook"
 CROSSREF = ROOT / "docs" / "playbook_cross_reference.md"
+APP_FORMAT = ROOT / "skills" / "contract_review" / "review_output_format.md"
+V11_PLAYBOOK = ROOT / "data" / "contract_review_skills" / "v1.1" / "references" / "contract-playbook.md"
+TYPES = ("nda", "msa", "sow", "baa")
 
 
-def _run_build():
+def _run_build(env: dict[str, str] | None = None):
     """Invoke the build script via the same Python interpreter running tests."""
     return subprocess.run(
         [sys.executable, "scripts/build_playbook.py"],
@@ -29,143 +46,178 @@ def _run_build():
         check=True,
         capture_output=True,
         text=True,
+        env=env,
     )
 
 
-def test_build_playbook_creates_global_files():
-    """All 10 global/*.md files exist after the script runs."""
+@pytest.fixture(scope="module", autouse=True)
+def _built():
     _run_build()
-    expected = {
-        "role_and_golden_rules.md",
-        "core_principles.md",
-        "risk_rating.md",
-        "approval_matrix.md",
-        "output_format.md",
-        "ai_review_procedure.md",
-        "external_comments.md",
-        "contract_selection.md",
-        "clause_bank.md",
-        "no_signature_checklist.md",
+
+
+def _read(rel: str) -> str:
+    return (PLAYBOOK / rel).read_text(encoding="utf-8")
+
+
+def test_global_files_are_the_v11_playbook_sections():
+    assert {p.name for p in (PLAYBOOK / "global").glob("*.md")} == {
+        "how_to_use.md", "core_principles.md", "risk_rating.md", "approval_matrix.md",
+        "output_format.md", "ai_review_procedure.md", "external_comments.md",
+        "contract_selection.md", "clause_bank.md",
     }
-    actual = {p.name for p in (PLAYBOOK / "global").glob("*.md")}
-    assert expected.issubset(actual), f"missing: {expected - actual}"
+    how = _read("global/how_to_use.md")
+    assert "Version: 1.1" in how and "## 1. How to Use This Playbook" in how
+    assert "## 2. Core Contracting Principles" in _read("global/core_principles.md")
+    risk = _read("global/risk_rating.md")
+    assert "## 3. Risk Rating and Escalation System" in risk
+    assert "Missing Context" in risk and "| CLCO |" in risk
+    assert "## 4. Contract Selection Matrix" in _read("global/contract_selection.md")
+    assert "## 9. Approval Matrix" in _read("global/approval_matrix.md")
+    proc = _read("global/ai_review_procedure.md")
+    assert "### 10.1 Review Rules" in proc and "### 10.4 SOW Readiness Check" in proc
+    assert "## 11. Clause Bank Naming Convention" in _read("global/clause_bank.md")
+    assert "## 12. External Comment Examples" in _read("global/external_comments.md")
 
 
-def test_build_playbook_creates_per_type_folders():
-    """nda/msa/sow/baa each get SKILL.md + playbook_matrix.md."""
-    _run_build()
-    for t in ("nda", "msa", "sow", "baa"):
-        assert (PLAYBOOK / t / "SKILL.md").exists(), f"{t}/SKILL.md missing"
-        assert (PLAYBOOK / t / "playbook_matrix.md").exists(), f"{t}/playbook_matrix.md missing"
+def test_each_type_gets_only_its_own_playbook_rows():
+    nda = _read("nda/playbook_matrix.md")
+    assert "NDA-001" in nda and "NDA-011" in nda
+    assert not any(other in nda for other in ("MSA-001", "SOW-001", "BAA-001"))
+    msa = _read("msa/playbook_matrix.md")
+    assert "MSA-028" in msa and "NDA-001" not in msa
+    sow = _read("sow/playbook_matrix.md")
+    assert "SOW-016" in sow and "A cap on T&M fees does not create a commitment" in sow
+    baa = _read("baa/playbook_matrix.md")
+    assert "BAA-012" in baa and "45 C.F.R. § 164.504(e)" in baa
 
 
-@pytest.mark.parametrize(
-    "ctype,marker",
-    [("nda", "NDA-001"), ("msa", "MSA-001"), ("sow", "SOW-001"), ("baa", "BAA-001")],
+@pytest.mark.parametrize("ctype", ["nda", "msa", "sow"])
+def test_v11_skills_lose_package_references_and_what_to_deliver_and_keep_their_rules(ctype: str):
+    skill = _read(f"{ctype}/SKILL.md")
+    for gone in ("## Package references", "## What to deliver", "## Before signature"):
+        assert gone not in skill, gone
+    for kept in ("## Clause review rules", "## Choose the workflow", "## External comments"):
+        assert kept in skill, kept
+
+
+def test_v11_skills_carry_the_template_positions():
+    assert "In a mutual NDA, review the exposure in both directions" in _read("nda/SKILL.md")
+    assert "12 times the average monthly amounts" in _read("msa/SKILL.md")
+
+
+def test_signature_gate_is_the_skills_before_signature():
+    nda = _read("nda/signature_gate.md")
+    assert "## Before signature" in nda
+    assert "DO NOT SEND FOR SIGNATURE." in nda and "Ready for Legal’s final review." in nda
+    assert "ready for Legal’s final review" in _read("msa/signature_gate.md")
+    sow = _read("sow/signature_gate.md")
+    assert "Signature may proceed" in sow and "**Complete**" in sow and "**Open**" in sow
+
+
+def test_baa_keeps_its_v10_skill_and_checklist():
+    skill = _read("baa/SKILL.md")
+    assert "# BAA Review Skill" in skill
+    assert "Run the No Signature Checklist in this playbook before the final recommendation." in skill
+    gate = _read("baa/signature_gate.md")
+    assert "## Automatic blockers" in gate and NO_SIG_PLACEHOLDER_BLOCKER in gate
+
+
+def test_output_format_is_the_app_owned_file():
+    generated = _clean_for_prompt(_read("global/output_format.md")).strip()
+    assert generated == _clean_for_prompt(APP_FORMAT.read_text(encoding="utf-8")).strip()
+    status_lines = [line for line in generated.splitlines() if line.startswith("Overall status:")]
+    assert len(status_lines) == 2
+    assert all("the verdict from the signature check at the end of this playbook" in line
+               for line in status_lines)
+    low = generated.lower()
+    assert "### completeness and current wording" in low
+    assert "placeholder" in low and "missing context" in low and "quote" in low and "wording" in low
+
+
+def test_the_app_owned_formats_comments_never_reach_the_prompt():
+    assert "App-owned" not in load_bundle(PLAYBOOK, "nda")
+
+
+def test_placeholder_cue_toggle_drops_the_completeness_lines_and_the_baa_blocker():
+    try:
+        _run_build({**os.environ, "PLAYBOOK_PLACEHOLDER_CUE": "0"})
+        assert "Completeness and current wording" not in _read("global/output_format.md")
+        assert NO_SIG_PLACEHOLDER_BLOCKER not in _read("baa/signature_gate.md")
+    finally:
+        _run_build()
+    assert "Completeness and current wording" in _read("global/output_format.md")
+
+
+def test_no_bundle_file_links_to_a_file():
+    # What reaches the prompt: the generated notice (which names the source path) is
+    # stripped at load, so only the legal text is checked.
+    for path in PLAYBOOK.rglob("*.md"):
+        text = _clean_for_prompt(path.read_text(encoding="utf-8"))
+        assert "](" not in text, path
+        assert "assets/" not in text and "references/" not in text, path
+
+
+@pytest.mark.parametrize("ctype", TYPES)
+def test_the_signature_gate_is_the_last_thing_the_model_reads(ctype: str):
+    bundle = load_bundle(PLAYBOOK, ctype)
+    assert bundle.endswith(_CEILING_SUFFIX)
+    body = bundle[: -len(_CEILING_SUFFIX)]
+    assert body.endswith(_clean_for_prompt(_read(f"{ctype}/signature_gate.md")).strip())
+
+
+_SKILL = (
+    "---\nname: x\n---\n# X\n## Package references\np\n## Shared rules\ns\n"
+    "## What to deliver\nw\n## Before signature\ng\n## External comments\ne\n"
 )
-def test_playbook_matrix_contains_first_row_id(ctype: str, marker: str):
-    """Each per-type matrix must include its first canonical clause-bank ID."""
-    _run_build()
-    text = (PLAYBOOK / ctype / "playbook_matrix.md").read_text(encoding="utf-8")
-    assert marker in text
 
 
-def test_risk_rating_file_has_both_tables():
-    """global/risk_rating.md merges Tables 1 + 2 (ratings + escalation owners)."""
-    _run_build()
-    text = (PLAYBOOK / "global" / "risk_rating.md").read_text(encoding="utf-8")
-    assert "## Risk Ratings" in text
-    assert "## Escalation Owners" in text
-    assert "Missing Context" in text  # rating vocabulary
-    assert "CLCO" in text  # escalation owner
+def test_split_skill_returns_the_skill_without_three_sections_and_the_gate():
+    skill, gate = split_skill(_SKILL)
+    assert "## Shared rules\ns" in skill and "## External comments\ne" in skill
+    for gone in ("Package references", "What to deliver", "Before signature"):
+        assert gone not in skill, gone
+    assert gate.strip() == "## Before signature\ng"
 
 
-def test_no_signature_checklist_canonical_from_references():
-    """The gate file ships the team's checklist verbatim, including the
-    certification language for both signing-may-proceed and blocker paths."""
-    _run_build()
-    text = (PLAYBOOK / "global" / "no_signature_checklist.md").read_text(encoding="utf-8")
-    assert "DO NOT SEND FOR SIGNATURE" in text
-    assert "Signature may proceed" in text
+@pytest.mark.parametrize("broken", [
+    _SKILL.replace("## Before signature", "## Before Signature"),
+    _SKILL.replace("## What to deliver\nw\n", ""),
+    _SKILL + "## Package references\nagain\n",
+])
+def test_split_skill_fails_loudly_on_a_missing_heading(broken: str):
+    with pytest.raises(SystemExit):
+        split_skill(broken)
 
 
-def test_external_comments_combines_rules_and_examples():
-    """external_comments.md = rules (from references) + examples (playbook Table 10)."""
-    _run_build()
-    text = (PLAYBOOK / "global" / "external_comments.md").read_text(encoding="utf-8")
-    assert "## Rules" in text
-    assert "## Examples" in text
+def test_split_playbook_returns_the_title_block_and_twelve_sections():
+    title, sections = split_playbook(V11_PLAYBOOK.read_text(encoding="utf-8"))
+    assert "Version: 1.1" in title and "## 1." not in title
+    assert sorted(sections, key=int) == [str(n) for n in range(1, 13)]
+    assert sections["9"].startswith("## 9. Approval Matrix")
+    assert "## 10." not in sections["9"]
 
 
-def test_no_signature_gate_blocks_unresolved_placeholders():
-    """Layer 1 placeholder safety-net (prompt side): the gate's Automatic-blockers
-    list must name unfilled placeholders / blank fields / incomplete signature
-    blocks. Fix #2 dropped the only placeholder cue (§10.4 'Open placeholders') as
-    collateral; this restores it in the highest-attention end-of-prompt gate.
-    Settled by the §10.2-10.4 A/B (deterministic PROSE->FULL flip)."""
-    _run_build()
-    text = (PLAYBOOK / "global" / "no_signature_checklist.md").read_text(encoding="utf-8").lower()
-    assert "placeholder" in text
-    assert "signature" in text
-    assert "unfilled" in text or "incomplete" in text or "blank" in text
+def test_split_playbook_fails_loudly_on_a_missing_section():
+    text = V11_PLAYBOOK.read_text(encoding="utf-8").replace("## 9. Approval Matrix", "## Approval Matrix")
+    with pytest.raises(SystemExit):
+        split_playbook(text)
 
 
-def test_output_format_requires_placeholder_enumeration_and_current_wording():
-    """Layer 1: the canonical output spec must instruct the model to (a) quote the
-    current/offending wording per finding (Word extracts 'current text' from it), and
-    (b) raise every unfilled placeholder / incomplete signature block as its own
-    Missing Context finding. Restores the signal lost when §10.2 ('Current wording /
-    issue') and §10.4 ('Open placeholders') were dropped — WITHOUT reintroducing a
-    competing output schema."""
-    _run_build()
-    text = (PLAYBOOK / "global" / "output_format.md").read_text(encoding="utf-8").lower()
-    assert "placeholder" in text
-    assert "missing context" in text
-    assert "quote" in text and "wording" in text
+def test_strip_file_links_keeps_the_label():
+    assert (strip_file_links("Use the [Playbook v1.1](../../references/contract-playbook.md) now")
+            == "Use the Playbook v1.1 now")
 
 
-def test_ai_review_procedure_drops_competing_output_schemas():
-    """Option A: keep §10.1 (behavior rules); drop §10.2/10.3/10.4 'AI output schema'
-    blocks, which conflict with the canonical output_format.md. The bundle must carry
-    a single output spec. See docs/output_format_conflict.md."""
-    _run_build()
-    text = (PLAYBOOK / "global" / "ai_review_procedure.md").read_text(encoding="utf-8")
-    assert "Mandatory AI rules" in text       # §10.1 kept
-    assert "AI output schema" not in text     # §10.2/10.3/10.4 headings dropped
-    assert "Top 5 legal risks" not in text    # §10.3 body gone
-    assert "SOW readiness" not in text        # §10.4 body gone
-
-
-@pytest.mark.parametrize("ctype", ["nda", "msa", "sow", "baa"])
-def test_per_type_skill_has_no_dangling_reference_paths(ctype: str):
-    """The LLM has no file access; per-type SKILL.md must not tell it to open
-    `references/*.md`. The build rewrites those pointers to inline phrasing while
-    preserving intent. See docs/output_format_conflict.md."""
-    _run_build()
-    text = (PLAYBOOK / ctype / "SKILL.md").read_text(encoding="utf-8")
-    assert "references/" not in text, f"{ctype}: dangling references/ path survived"
-    # intent preserved
-    assert "risk ratings" in text
-    assert "No Signature Checklist" in text
-    assert "required final output format" in text
-
-
-def test_cross_reference_doc_exists_and_lists_canonical_sources():
-    _run_build()
+def test_cross_reference_names_both_versions():
     text = CROSSREF.read_text(encoding="utf-8")
     assert "# Playbook Cross-Reference" in text
-    # The canonical column should be visible somewhere
-    assert "Canonical" in text
-    assert "references" in text and "playbook" in text
+    for needle in ("v1.1/references/contract-playbook.md", "v1.0", "BAA", "signature_gate.md"):
+        assert needle in text, needle
 
 
 def test_build_is_idempotent():
     """Re-running the script on the same inputs produces byte-identical files."""
-    _run_build()
-    snapshot = {
-        p: p.read_bytes()
-        for p in list(PLAYBOOK.rglob("*.md")) + [CROSSREF]
-    }
+    snapshot = {p: p.read_bytes() for p in list(PLAYBOOK.rglob("*.md")) + [CROSSREF]}
     _run_build()
     for p, original in snapshot.items():
         assert p.read_bytes() == original, f"{p} changed on second build"

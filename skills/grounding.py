@@ -117,11 +117,13 @@ def msa_reference(text: str) -> str:
     return ""
 
 
-# The parts of the MSA skill that state the firm's positions. Its other sections
-# (mandatory behaviour, review workflow, No Signature Gate, required output,
-# quality checklist) are the procedure for reviewing an MSA, which would compete
-# with the SOW playbook a SOW turn is already following.
-_MSA_POSITION_SECTIONS = ("Source position", "Clause review rules")
+# The part of the MSA skill that states the firm's positions. Since playbook v1.1
+# the skill has no "Source position" section: its clause rules state the model
+# MSA's positions (the cap's first-year formula and exceptions, for example). Its
+# other sections (workflows, ratings, approvals, inputs, external comments; the
+# signature check is moved out by the build) are the procedure for reviewing an
+# MSA, which would compete with the SOW playbook a SOW turn is already following.
+_MSA_POSITION_SECTIONS = ("Clause review rules",)
 
 
 def _sections(markdown: str, names: tuple[str, ...]) -> str:
@@ -148,7 +150,7 @@ def _sections(markdown: str, names: tuple[str, ...]) -> str:
 
 def load_msa_positions() -> str:
     """The firm's MSA positions, for a SOW turn with no governing MSA to compare
-    against: the MSA skill's source position and clause rules, then the MSA
+    against: the MSA skill's clause rules, then the MSA
     playbook matrix. Pilot turn e9a92775 (2026-11-03) asked which MSA terms a
     standalone SOW needed; with none of this in the prompt, the model wrote MSA
     terms from its own knowledge."""

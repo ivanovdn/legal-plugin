@@ -1,8 +1,14 @@
 # tests/test_config.py
 import os
+from pathlib import Path
+
 import pytest
 
 from config import Settings, get_settings
+from skills.base import load_bundle
+
+PLAYBOOK_ROOT = Path(__file__).resolve().parent.parent / "skills" / "contract_review" / "playbook"
+MODEL_MSA_CHARS = 84_859  # the Trinetix model MSA's extracted text, measured 2026-08-21
 
 
 def test_config_loads_from_env(monkeypatch):
@@ -167,15 +173,18 @@ def test_review_headroom_fits_a_real_contract():
     """contract_review has NO input cap, so the window must hold the largest
     real document we have plus its playbook bundle.
 
-    Measured 2026-08-21: the Trinetix Model MSA extracts to 84,859 chars and
-    the MSA playbook bundle assembles to 38,587 — 123,446 together. At the old
-    num_ctx=32768 with num_predict_review=8192 the headroom was 24,576 tokens
-    against a measured 25,270-token input, so MSA reviews ran under-grounded.
+    The Trinetix Model MSA extracts to 84,859 chars (measured 2026-08-21); the
+    MSA bundle is measured from the generated playbook, so a longer playbook
+    (v1.1's is about 15,000 chars longer than v1.0's 38,587) is covered. At the
+    old num_ctx=32768 with num_predict_review=8192 the headroom was 24,576
+    tokens against a measured 25,270-token input, so MSA reviews ran
+    under-grounded.
     """
     s = get_settings()
+    needed = MODEL_MSA_CHARS + len(load_bundle(PLAYBOOK_ROOT, "msa"))
     headroom_chars = (s.ollama_num_ctx - s.ollama_num_predict_review) * s.est_chars_per_token
-    assert headroom_chars > 123_446, (
+    assert headroom_chars > needed, (
         f"review headroom {headroom_chars:.0f} chars cannot hold a real MSA review "
-        f"(123,446 chars): num_ctx={s.ollama_num_ctx}, "
+        f"({needed} chars): num_ctx={s.ollama_num_ctx}, "
         f"num_predict_review={s.ollama_num_predict_review}"
     )
