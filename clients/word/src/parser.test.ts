@@ -432,3 +432,14 @@ pass(gateOf("Overall status: The NDA isn't ready for signature").status === "blo
   "negated: isn't ready for signature reads as blocked");
 pass(gateOf("Overall status: Ready for Legal’s final review — not ready for signature until Legal approves").status === "legal_review",
   "legal review with a negated signature readiness stays legal review");
+
+// A bare "Missing" rating is Missing Context (a v1.1 measurement run wrote it for every
+// blank, 2026-11-27); normalizeRisk returned null, so those findings dropped out of the pane.
+const bareMissing = parseContractReview(`# Key Findings
+| Issue ID | Clause / section | Rating | Issue | Required action | Owner |
+|---|---|---|---|---|---|
+| K-1 | Notice | Missing | Notice shall be sent by email to: ___ | Fill blank before signature. | Legal |
+`);
+pass(bareMissing.findings.length === 1 && bareMissing.findings[0].risk === "MISSING_CONTEXT",
+  "bare Missing rating reads as Missing Context");
+pass(bareMissing.blockers.length === 1, "bare Missing finding is a blocker");

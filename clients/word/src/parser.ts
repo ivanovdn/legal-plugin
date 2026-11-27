@@ -176,7 +176,10 @@ function normalizeRisk(raw: string): Risk | null {
   if (s === "red") return "RED";
   if (s === "yellow") return "YELLOW";
   if (s === "green") return "GREEN";
-  if (s === "missing context" || s === "missing-context" || s === "missing_context") return "MISSING_CONTEXT";
+  // A bare "Missing" is the same rating: a v1.1 measurement run wrote it for every blank (2026-11-27).
+  if (s === "missing context" || s === "missing-context" || s === "missing_context" || s === "missing") {
+    return "MISSING_CONTEXT";
+  }
   return null;
 }
 
