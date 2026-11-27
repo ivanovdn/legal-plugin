@@ -32,7 +32,7 @@ from docx.oxml.ns import qn
 
 
 ROOT = Path(__file__).resolve().parent.parent
-SRC_DIR = ROOT / "data" / "contract_review_skills"
+SRC_DIR = ROOT / "data" / "contract_review_skills" / "v1.0"
 PLAYBOOK_DOCX = SRC_DIR / "Trinetix_Contract_Playbook_2026.docx"
 OUT_DIR = ROOT / "skills" / "contract_review" / "playbook"
 DOCS_DIR = ROOT / "docs"

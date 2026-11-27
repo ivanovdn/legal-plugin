@@ -21,7 +21,7 @@ from ingest.parsers.plain_text import (
 )
 
 ROOT = Path(__file__).resolve().parent.parent
-NDA = ROOT / "data" / "Trinetix Model NDA 2025.docx"
+NDA = ROOT / "data" / "contract_review_skills" / "v1.0" / "models" / "Trinetix Model NDA 2025.docx"
 
 
 def test_extract_docx_text_keeps_every_paragraph_and_cell(tmp_path):

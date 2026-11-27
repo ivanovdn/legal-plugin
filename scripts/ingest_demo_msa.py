@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """One-time demo prep: ingest the model MSA into Qdrant as the governing MSA.
 
-Ingests `data/Trinetix Model MSA 2025 (3)-1.docx` with doc_type="msa" and
+Ingests `data/contract_review_skills/v1.0/models/Trinetix Model MSA 2025 (3)-1.docx` with doc_type="msa" and
 client_id="internal" so contract_review auto-attaches it when reviewing a SOW.
 Clears any previously-ingested MSA chunks for the client first, because the
 parsers assign random-UUID doc_ids (a naive re-ingest would otherwise leave a
@@ -23,7 +23,8 @@ from rag.vector_store import delete_document, scroll_by_filter
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 logger = logging.getLogger(__name__)
 
-_MSA_PATH = Path(__file__).resolve().parent.parent / "data" / "Trinetix Model MSA 2025 (3)-1.docx"
+_MSA_PATH = (Path(__file__).resolve().parent.parent / "data" / "contract_review_skills" / "v1.0"
+             / "models" / "Trinetix Model MSA 2025 (3)-1.docx")
 _CLIENT_ID = "internal"
 _COLLECTION = "legal_docs"
 
