@@ -366,6 +366,15 @@ button.secondary:disabled {
   color: var(--red-fg);
 }
 
+/* Playbook v1.1's middle verdict: checks done, Legal's approval pending. Blue,
+   so it reads as neither the red block nor the green go-ahead, and is not the
+   amber that means memory was degraded. */
+.gate-banner.legal-review {
+  background: #eaf3fb;
+  border-color: var(--accent);
+  color: #004578;
+}
+
 .gate-status {
   font-size: 13px;
   font-weight: 700;

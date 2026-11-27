@@ -65,7 +65,14 @@ export interface BusinessQuestion {
   owner: string;
 }
 
+/** The signature verdict. Playbook v1.1's gates use three: "DO NOT SEND FOR
+ * SIGNATURE" (blocked), "Ready for Legal’s final review" (legal_review) and
+ * "Signature may proceed, …" (ready). Each type's gate offers its own subset. */
+export type GateStatus = "blocked" | "legal_review" | "ready";
+
 export interface NoSignatureGate {
+  status: GateStatus;
+  /** status === "ready" — kept for existing callers. */
   ready: boolean;
   overallStatus: string;
   blockingItems: string;
@@ -299,16 +306,53 @@ function parseHeader(body: string): ReviewHeader {
   };
 }
 
+/** Every verdict named in `text`, matched case-insensitively, straight or curly apostrophe. */
+function verdictsIn(text: string): Set<GateStatus> {
+  const found = new Set<GateStatus>();
+  if (/do not send for signature/i.test(text)) found.add("blocked");
+  if (/ready for legal['’]s final review/i.test(text)) found.add("legal_review");
+  if (/signature may proceed|ready for signature/i.test(text)) found.add("ready");
+  return found;
+}
+
+/** The gate's "Overall status" value: from its key–value line, or from a table
+ * row whose first cell is "Overall status" (the model sometimes writes the gate
+ * as a table: `| Overall status: | Do not send for signature |`). */
+function gateStatusValue(body: string): string {
+  const kv = parseKVBlock(body).get("overall status");
+  if (kv) return kv;
+  for (const line of body.split("\n")) {
+    const cells = line.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+    if (cells.length >= 2 && cells[0].replace(/[*_:]/g, "").trim().toLowerCase() === "overall status") {
+      return cells.slice(1).join(" ");
+    }
+  }
+  return "";
+}
+
 function parseGate(body: string): NoSignatureGate {
-  const text = body;
   const kv = parseKVBlock(body);
   const overallStatus = kv.get("overall status") ?? "";
-  // "Ready" if explicit signature-may-proceed language, "blocked" if DO-NOT-SEND.
-  const ready =
-    /signature may proceed/i.test(text) ||
-    /ready for signature/i.test(overallStatus);
+  // The status line decides when it names exactly one verdict. Otherwise (no
+  // verdict, or a copied options line naming several) the whole section is
+  // searched, "do not send" winning: a model that writes "Ready for Legal’s
+  // final review" often adds "do not send … until Legal approves" under Final
+  // recommendation, so searching the section first would show it as blocked.
+  const fromLine = verdictsIn(gateStatusValue(body));
+  const inSection = verdictsIn(body);
+  const status: GateStatus =
+    fromLine.size === 1
+      ? [...fromLine][0]
+      : inSection.has("blocked")
+        ? "blocked"
+        : inSection.has("legal_review")
+          ? "legal_review"
+          : inSection.has("ready")
+            ? "ready"
+            : "blocked";
   return {
-    ready: ready && !/do not send for signature/i.test(text),
+    status,
+    ready: status === "ready",
     overallStatus,
     blockingItems: kv.get("blocking items") ?? "",
     missingContext: kv.get("missing context") ?? "",

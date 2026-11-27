@@ -373,3 +373,42 @@ pass(!!f1.redline, "F1 (Effective Date) inherits the Preamble redline");
 pass(!!f2.redline, "F2 (Parties) inherits the Preamble redline");
 pass(f3.redline.includes("signatory"), "F3 (Execution) keeps its own redline");
 pass(f1.redline === f2.redline, "F1 and F2 share the same parent-level wording");
+
+// ──────────────────────────────────────────────────────────────────────────
+// Sample 7 — playbook v1.1's three verdicts (spec 2026-11-27 §4). The gate's
+// "Overall status" decides when it names exactly one verdict; otherwise the
+// whole section is searched, with "do not send for signature" winning.
+// ──────────────────────────────────────────────────────────────────────────
+
+const gateOf = (gateBody: string) =>
+  parseContractReview(`# Review Summary\nOverall status: x\n\n# No Signature Checklist Result\n${gateBody}\n`).gate;
+
+console.log("\n=== Sample 7: v1.1 verdicts ===");
+const legalDespiteDoNotSend = gateOf(
+  "Overall status: Ready for Legal’s final review\nBlocking items: none\n" +
+    "Final recommendation: Do not send for signature until Legal approves the wording.",
+);
+pass(legalDespiteDoNotSend.status === "legal_review", "legal review despite a do-not-send recommendation");
+pass(legalDespiteDoNotSend.ready === false, "legal review is not ready");
+pass(gateOf("Overall status: Ready for Legal's final review").status === "legal_review", "straight apostrophe reads as legal review");
+pass(gateOf("**Overall status:** Ready for Legal’s final review").status === "legal_review", "bold key reads as legal review");
+pass(gateOf("| Overall status: | Do not send for signature |").status === "blocked", "table-form gate reads as blocked");
+pass(
+  gateOf(
+    "Overall status: Do not send for signature / Ready for Legal's final review / Signature may proceed\nBlocking items: none",
+  ).status === "blocked",
+  "echoed options line falls back to the section: blocked",
+);
+const copied = gateOf(
+  "Overall status: the verdict from the signature check at the end of this playbook, in its exact words\n" +
+    "Final recommendation: Signature may proceed, subject to normal internal signing authority and final business confirmation.",
+);
+pass(copied.status === "ready", "copied placeholder falls back to the section: ready");
+const proceeds = gateOf(
+  "Overall status: Signature may proceed, subject to normal internal signing authority and final business confirmation.",
+);
+pass(proceeds.status === "ready" && proceeds.ready === true, "signature may proceed reads as ready");
+pass(gateOf("Overall status: Ready for signature").status === "ready", "old vocabulary: ready for signature");
+pass(gateOf("Overall status: Do not send for signature").status === "blocked", "old vocabulary: do not send");
+pass(r1.gate.status === "blocked" && r2.gate.status === "ready" && r4.gate.status === "blocked",
+  "earlier samples keep their verdicts (1 blocked, 2 ready, 4 blocked)");

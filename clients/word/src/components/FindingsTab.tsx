@@ -171,14 +171,21 @@ function RawResponse({ markdown }: { markdown: string }) {
   );
 }
 
+// Playbook v1.1's three verdicts. "Ready for Legal's final review" is neither
+// the red block nor the green go-ahead: the checks are done, Legal has not yet
+// approved the wording.
+const GATE_BANNER: Record<NoSignatureGate["status"], { cls: string; title: string }> = {
+  blocked: { cls: "gate-banner blocked", title: "DO NOT SEND FOR SIGNATURE" },
+  legal_review: { cls: "gate-banner legal-review", title: "Ready for Legal's final review" },
+  ready: { cls: "gate-banner ready", title: "Signature may proceed" },
+};
+
 function GateBanner({ gate }: { gate: NoSignatureGate }) {
   if (!gate.overallStatus && !gate.finalRecommendation) return null;
-  const cls = gate.ready ? "gate-banner ready" : "gate-banner blocked";
+  const banner = GATE_BANNER[gate.status];
   return (
-    <div className={cls}>
-      <div className="gate-status">
-        {gate.ready ? "Signature may proceed" : "DO NOT SEND FOR SIGNATURE"}
-      </div>
+    <div className={banner.cls}>
+      <div className="gate-status">{banner.title}</div>
       {gate.blockingItems && (
         <div className="gate-line">
           <strong>Blocking items:</strong> {gate.blockingItems}
