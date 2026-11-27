@@ -412,3 +412,9 @@ pass(gateOf("Overall status: Ready for signature").status === "ready", "old voca
 pass(gateOf("Overall status: Do not send for signature").status === "blocked", "old vocabulary: do not send");
 pass(r1.gate.status === "blocked" && r2.gate.status === "ready" && r4.gate.status === "blocked",
   "earlier samples keep their verdicts (1 blocked, 2 ready, 4 blocked)");
+// A negated verdict is not that verdict (case-set review c0sow r5, 2026-11-27:
+// "Overall status: Not ready for signature" read as ready once the status line decided).
+pass(gateOf("Overall status: Not ready for signature\nFinal recommendation: DO NOT SEND FOR SIGNATURE.").status === "blocked",
+  "negated: not ready for signature reads as blocked");
+pass(gateOf("Overall status: Not ready for Legal's final review").status === "blocked",
+  "negated: not ready for Legal's final review reads as blocked");

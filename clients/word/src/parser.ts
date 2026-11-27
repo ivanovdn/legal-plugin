@@ -306,12 +306,17 @@ function parseHeader(body: string): ReviewHeader {
   };
 }
 
-/** Every verdict named in `text`, matched case-insensitively, straight or curly apostrophe. */
+/** Every verdict named in `text`, matched case-insensitively, straight or curly
+ * apostrophe. A negated readiness ("Not ready for signature") is a block, never
+ * the verdict it negates. (No regex lookbehind: older Word for Mac webviews
+ * cannot parse it, and a parse error would break the whole pane.) */
 function verdictsIn(text: string): Set<GateStatus> {
   const found = new Set<GateStatus>();
-  if (/do not send for signature/i.test(text)) found.add("blocked");
-  if (/ready for legal['’]s final review/i.test(text)) found.add("legal_review");
-  if (/signature may proceed|ready for signature/i.test(text)) found.add("ready");
+  const negated = /\bnot\s+ready for (signature|legal['’]s final review)/gi;
+  if (negated.test(text) || /do not send for signature/i.test(text)) found.add("blocked");
+  const affirmed = text.replace(negated, " ");
+  if (/ready for legal['’]s final review/i.test(affirmed)) found.add("legal_review");
+  if (/signature may proceed|ready for signature/i.test(affirmed)) found.add("ready");
   return found;
 }
 
