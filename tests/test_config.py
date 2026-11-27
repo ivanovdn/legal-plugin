@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from config import Settings, get_settings
-from skills.base import load_bundle
+from skills.base import load_bundle, load_chat_bundle
 
 PLAYBOOK_ROOT = Path(__file__).resolve().parent.parent / "skills" / "contract_review" / "playbook"
 MODEL_MSA_CHARS = 84_859  # the Trinetix model MSA's extracted text, measured 2026-08-21
@@ -188,3 +188,18 @@ def test_review_headroom_fits_a_real_contract():
         f"({needed} chars): num_ctx={s.ollama_num_ctx}, "
         f"num_predict_review={s.ollama_num_predict_review}"
     )
+
+
+def test_chat_budget_keeps_the_conversation_room_on_the_model_msa():
+    """Playbook v1.1's MSA bundle is ~15,000 chars longer than v1.0's. At the old
+    150,000-char budget a grounded chat on the model MSA kept ~3,000 chars for
+    the conversation — under compaction's 4,000-char automatic floor — so the
+    contract's end was cut after about one exchange. The budget keeps today's
+    room instead (spec 2026-11-27-playbook-v1.1-content-design.md §5)."""
+    # The shipped default, which the VM runs (its .env does not set the budget);
+    # get_settings() would read a developer's .env (CHAT_CONTEXT_MAX_CHARS=90000 locally).
+    budget = Settings.model_fields["chat_context_max_chars"].default
+    msa_playbook = len(load_chat_bundle(PLAYBOOK_ROOT, "msa"))
+    # 8,000 = the chat system messages plus a prior-review block
+    room = budget - (MODEL_MSA_CHARS + msa_playbook + 8_000)
+    assert room >= 18_000, room   # v1.0's room was 18,554

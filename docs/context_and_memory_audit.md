@@ -413,7 +413,7 @@ All of these live in `config.py` and can be overridden from the environment.
 
 | Setting | Default | Effect |
 |---|---|---|
-| `chat_context_max_chars` | `150000` | the chat budget; above it the document is cut from the end. Derived from a ~30 s prefill ceiling |
+| `chat_context_max_chars` | `165000` | the chat budget; above it the document is cut from the end. Derived from keeping the conversation's room (~18,000 chars) on the model MSA with playbook v1.1; was 150,000 from a ~30 s prefill ceiling until 2026-11-27 |
 | `est_chars_per_token` | `4.89` | chars→tokens for the gauge and the review overflow check; measured on legal text |
 | `ollama_num_ctx` | `131072` | must equal the Ollama server's window, or the model reloads |
 | `ollama_num_predict_chat` / `_review` | `2048` / `16384` | output caps, reasoning included; a review's input headroom is `num_ctx − num_predict_review` |

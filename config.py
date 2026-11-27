@@ -134,17 +134,29 @@ class Settings(BaseSettings):
     chat_think_temperature: float = 1.0
     chat_think_top_p: float = 0.95
     chat_think_top_k: int = 20
-    # Derived from a 30s turn ceiling, not chosen. Measured on Spark 2026-08-21
-    # (qwen3.6: prefill 1,397 tok/s, generation 51.4 tok/s):
-    #     answer   400 tok / 51.4 tok/s        =   7.8s
-    #     prefill  (30 - 7.8) * 1,397 tok/s    =  31,013 tokens
-    #     chars    31,013 * 4.89               = ~151,653  -> 150,000
+    # Derived from the conversation's room on the longest document we test, not
+    # chosen. The document, the playbook, the system messages and the
+    # conversation share this budget; only the document is ever cut (from its
+    # end, where liability and signature blocks sit). On the model MSA (84,859
+    # chars) with playbook v1.1's MSA bundle (~53,500 chars, ~15,000 more than
+    # v1.0's 38,587) and ~8,000 of system text and prior review:
+    #     at 150,000  the conversation keeps ~3,300 chars — under compaction's
+    #                 4,000-char automatic floor, so the contract's end is cut
+    #                 after about one exchange
+    #     at 165,000  it keeps ~18,300, as before v1.1 (18,554)
+    # (owner, 2026-11-27; tests/test_config.py
+    # test_chat_budget_keeps_the_conversation_room_on_the_model_msa).
     #
-    # At 150k the full Trinetix MSA (84,859) + MSA playbook bundle (38,587) +
-    # a prior-review block (~5,000) all fit, leaving ~21,500 for history.
+    # The cost is prefill, measured on Spark 2026-08-21 (qwen3.6: prefill 1,397
+    # tok/s, generation 51.4 tok/s):
+    #     165,000 / 4.89 = 33,742 tokens / 1,397 tok/s = 24.2 s   (150,000: 22.0 s)
+    # Until playbook v1.1 this budget was derived from a 30 s turn ceiling
+    # (400-token answer + prefill -> ~151,653 -> 150,000). Grounded chat now
+    # thinks (decision 2026-11-25: median 22 s, up to ~90 s), so that ceiling no
+    # longer bounds a turn; +2.2 s of prefill on grounded turns is the trade.
     #
-    # NOTE the constraint has moved: 150k chars is ~30.7k tokens against a
-    # 131,072 window — 4x headroom. The WINDOW is no longer binding, PREFILL
+    # NOTE the constraint has moved: 165k chars is ~33.7k tokens against a
+    # 131,072 window — ~4x headroom. The WINDOW is not binding, PREFILL
     # LATENCY is. That is why this is not simply set to the window, and why
     # history compaction is about bounding prefill rather than about fitting.
     #
@@ -154,7 +166,7 @@ class Settings(BaseSettings):
     # arithmetic predicts ~13s of prefill. Do NOT re-derive this budget, or
     # judge a latency regression, from a local run: test budget changes on the
     # VM against Spark, which is what the number describes.
-    chat_context_max_chars: int = 150000
+    chat_context_max_chars: int = 165000
     # Measured on real legal text, not a rule of thumb: the Trinetix MSA plus
     # its playbook bundle is 123,612 chars = 25,270 real prompt tokens (the
     # assembled prompt sent to Ollama, including --- ATTACHED DOCUMENT --- /
@@ -170,8 +182,8 @@ class Settings(BaseSettings):
     # one if the budget sat near the window. It does not, and that margin — not
     # the precision of 4.89 — is what makes the estimate sound. chars/token
     # varies with content (dense tables and figures tokenize worse than prose),
-    # but even at a pessimistic 3.0 the 150,000-char budget is 50,000 tokens,
-    # still 38% of a 131,072 window. The proxy enforces a policy far below a
+    # but even at a pessimistic 3.0 the 165,000-char budget is 55,000 tokens,
+    # still 42% of a 131,072 window. The proxy enforces a policy far below a
     # hard limit; it is never asked to squeeze up against one. Tokenizing five
     # prompt components every turn, to decide a question a free len() already
     # answers, is the cost this avoids.
