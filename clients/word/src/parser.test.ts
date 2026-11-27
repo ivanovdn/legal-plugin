@@ -412,9 +412,23 @@ pass(gateOf("Overall status: Ready for signature").status === "ready", "old voca
 pass(gateOf("Overall status: Do not send for signature").status === "blocked", "old vocabulary: do not send");
 pass(r1.gate.status === "blocked" && r2.gate.status === "ready" && r4.gate.status === "blocked",
   "earlier samples keep their verdicts (1 blocked, 2 ready, 4 blocked)");
-// A negated verdict is not that verdict (case-set review c0sow r5, 2026-11-27:
-// "Overall status: Not ready for signature" read as ready once the status line decided).
+// A negated verdict is not that verdict ("Overall status: Not ready for signature"
+// read as ready once the status line decided — found re-scoring the case set, 2026-11-27).
 pass(gateOf("Overall status: Not ready for signature\nFinal recommendation: DO NOT SEND FOR SIGNATURE.").status === "blocked",
   "negated: not ready for signature reads as blocked");
 pass(gateOf("Overall status: Not ready for Legal's final review").status === "blocked",
   "negated: not ready for Legal's final review reads as blocked");
+
+// Final review, 2026-11-27: a status line naming "ready" must never beat a DO NOT SEND
+// in the same gate (the old parser's veto), and negations other than "not" count too.
+pass(gateOf("Overall status: Signature may proceed, subject to normal internal signing authority and final business confirmation.\n" +
+  "Final recommendation: DO NOT SEND FOR SIGNATURE until the blanks are filled.").status === "blocked",
+  "veto: signature may proceed + do not send reads as blocked");
+pass(gateOf("Overall status: Ready for signature\nFinal recommendation: Do not send for signature until X.").status === "blocked",
+  "veto: old ready for signature + do not send reads as blocked");
+pass(gateOf("Overall status: Not yet ready for signature\nFinal recommendation: Do not send for signature until X.").status === "blocked",
+  "negated: not yet ready for signature reads as blocked");
+pass(gateOf("Overall status: The NDA isn't ready for signature").status === "blocked",
+  "negated: isn't ready for signature reads as blocked");
+pass(gateOf("Overall status: Ready for Legal’s final review — not ready for signature until Legal approves").status === "legal_review",
+  "legal review with a negated signature readiness stays legal review");

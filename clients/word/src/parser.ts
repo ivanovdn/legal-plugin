@@ -307,14 +307,19 @@ function parseHeader(body: string): ReviewHeader {
 }
 
 /** Every verdict named in `text`, matched case-insensitively, straight or curly
- * apostrophe. A negated readiness ("Not ready for signature") is a block, never
- * the verdict it negates. (No regex lookbehind: older Word for Mac webviews
- * cannot parse it, and a parse error would break the whole pane.) */
+ * apostrophe. A negated readiness ("Not ready for signature", "isn't yet ready
+ * for …") names no verdict: it is removed before matching, so it never counts as
+ * the readiness it negates — and does not by itself block either, since "Ready
+ * for Legal's final review — not ready for signature until Legal approves" is a
+ * legal-review verdict. (No regex lookbehind: older Word for Mac webviews cannot
+ * parse it, and a parse error would break the whole pane.) */
 function verdictsIn(text: string): Set<GateStatus> {
   const found = new Set<GateStatus>();
-  const negated = /\bnot\s+ready for (signature|legal['’]s final review)/gi;
-  if (negated.test(text) || /do not send for signature/i.test(text)) found.add("blocked");
-  const affirmed = text.replace(negated, " ");
+  const affirmed = text.replace(
+    /(?:\bnot|n['’]t)\s+(?:yet\s+|currently\s+)?ready for (?:signature|legal['’]s final review)/gi,
+    " ",
+  );
+  if (/do not send for signature/i.test(affirmed)) found.add("blocked");
   if (/ready for legal['’]s final review/i.test(affirmed)) found.add("legal_review");
   if (/signature may proceed|ready for signature/i.test(affirmed)) found.add("ready");
   return found;
@@ -343,11 +348,15 @@ function parseGate(body: string): NoSignatureGate {
   // searched, "do not send" winning: a model that writes "Ready for Legal’s
   // final review" often adds "do not send … until Legal approves" under Final
   // recommendation, so searching the section first would show it as blocked.
+  // One exception keeps the old parser's veto: a status line saying "ready"
+  // never beats a DO NOT SEND anywhere in the gate — the pane must not show
+  // green on a gate that says do not send.
   const fromLine = verdictsIn(gateStatusValue(body));
   const inSection = verdictsIn(body);
+  const lineVerdict = fromLine.size === 1 ? [...fromLine][0] : undefined;
   const status: GateStatus =
-    fromLine.size === 1
-      ? [...fromLine][0]
+    lineVerdict && !(lineVerdict === "ready" && inSection.has("blocked"))
+      ? lineVerdict
       : inSection.has("blocked")
         ? "blocked"
         : inSection.has("legal_review")
