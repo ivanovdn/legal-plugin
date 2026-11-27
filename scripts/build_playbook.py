@@ -54,6 +54,8 @@ DOCS_DIR = ROOT / "docs"
 TYPES = ("nda", "msa", "sow", "baa")
 # Playbook v1.1 section holding each type's clause rows.
 TYPE_TO_SECTION = {"msa": "5", "sow": "6", "nda": "7", "baa": "8"}
+_ROW = re.compile(r"^\| (MSA|SOW|NDA|BAA)-\d{3}\b", re.M)
+_TABLE_SEPARATOR = re.compile(r"^\|\s*-{3}", re.M)
 PLAYBOOK_SECTIONS = tuple(str(n) for n in range(1, 13))
 
 # The v1.1 skill sections the build drops, and the one it moves to the gate.
@@ -65,8 +67,15 @@ SKILL_GATE = "Before signature"
 # Missing Context finding is what turns blank signature blocks into structured
 # blockers. Its output-format half now lives in the app-owned
 # review_output_format.md ("### Completeness and current wording"); its gate half is
-# injected into the BAA gate, the one gate still built from the v1.0 checklist. The
-# v1.1 gates name placeholders and signature blocks themselves.
+# inserted into the BAA gate's "Automatic blockers" list (the v1.0 checklist) and
+# appended to each v1.1 gate, which names placeholders but never says they block:
+# measured 2026-11-27, without it v1.1 reviews rated blanks Yellow ("business to
+# fill") in 4 of 28 runs (spec §6's contingency).
+V11_GATE_PLACEHOLDER_BLOCKER = (
+    "Unresolved placeholders, blank fields, or unfilled signature / execution blocks "
+    "(for example `[__]`, `[Legal Name]`, `[Month] [Date], [Year]`, `[Address]`) are "
+    "signature blockers: raise each as its own Missing Context finding."
+)
 NO_SIG_PLACEHOLDER_BLOCKER = (
     "- unresolved placeholders, blank fields, or unfilled signature / execution blocks "
     "(for example `[__]`, `[Legal Name]`, `[Month] [Date], [Year]`, `[Address]`);"
@@ -129,6 +138,12 @@ def split_playbook(md: str) -> tuple[str, dict[str, str]]:
     for i, m in enumerate(matches):
         end = matches[i + 1].start() if i + 1 < len(matches) else len(md)
         sections[m.group(1)] = md[m.start():end].strip()
+    if len(_TABLE_SEPARATOR.findall(sections["3"])) < 2:
+        _fail("playbook §3 should hold two tables (ratings, and who to consult)")
+    for t, n in TYPE_TO_SECTION.items():
+        kinds = set(_ROW.findall(sections[n]))
+        if kinds != {t.upper()}:
+            _fail(f"playbook §{n} should hold only {t.upper()} rows, found {sorted(kinds)}")
     return md[: matches[0].start()].strip(), sections
 
 
@@ -157,6 +172,13 @@ def split_skill(md: str) -> tuple[str, str]:
 def strip_file_links(text: str) -> str:
     """`[label](target)` -> `label`: the model cannot open the files they point at."""
     return _LINK.sub(r"\1", text)
+
+
+def assert_no_file_links(outputs: dict[Path, str]) -> None:
+    """Stop the build if any generated file still links to a file the model cannot open."""
+    linked = [str(p) for p, c in outputs.items() if "](" in c]
+    if linked:
+        _fail(f"a file link survived in {linked}")
 
 
 def _rewrite_reference_pointers(text: str) -> str:
@@ -240,10 +262,13 @@ def _build_type_files(contract_type: str, sections: dict[str, str]) -> dict[str,
         }
     skill, gate = split_skill(_read(V11_SKILL[contract_type]))
     src = f"data/contract_review_skills/v1.1/skills/trinetix-{contract_type}-review/SKILL.md"
+    if LAYER1_PLACEHOLDER_CUE:
+        gate += "\n\n" + V11_GATE_PLACEHOLDER_BLOCKER
     return {
         "SKILL.md": _notice(src) + strip_file_links(skill) + "\n",
         "playbook_matrix.md": matrix,
-        "signature_gate.md": _notice(f"{src} (Before signature)") + strip_file_links(gate) + "\n",
+        "signature_gate.md": _notice(f"{src} (Before signature) + the placeholder blocker line")
+        + strip_file_links(gate) + "\n",
     }
 
 
@@ -286,8 +311,9 @@ def _build_cross_reference() -> str:
         + "to inline phrasing |\n"
         + f"| `<type>/playbook_matrix.md` | {v11} §5 MSA, §6 SOW, §7 NDA, §8 BAA | copy |\n"
         + "| `<type>/signature_gate.md` | nda, msa, sow: the skill's *Before signature*; baa: "
-        + "`v1.0/BAA Review Skill/references/no_signature_checklist.md` | copy; the BAA gate gets "
-        + "the placeholder blocker line (Layer 1) |\n\n"
+        + "`v1.0/BAA Review Skill/references/no_signature_checklist.md` | copy, plus the "
+        + "placeholder blocker line (Layer 1): appended to the v1.1 gates, inserted into the BAA "
+        + "checklist's Automatic blockers |\n\n"
         + "## Bundle assembly order\n\n"
         + "`skills/base.py::load_bundle(contract_type)` concatenates these in the order defined by "
         + "`BUNDLE_ORDER`:\n\n"
@@ -326,9 +352,7 @@ def main() -> int:
     for t in TYPES:
         for name, content in _build_type_files(t, sections).items():
             outputs[OUT_DIR / t / name] = content
-    linked = [str(p.relative_to(ROOT)) for p, c in outputs.items() if "](" in c]
-    if linked:
-        _fail(f"a file link survived in {linked}")
+    assert_no_file_links(outputs)
 
     # Wipe and regenerate playbook/ — keeps deletes / renames honest.
     if OUT_DIR.exists():

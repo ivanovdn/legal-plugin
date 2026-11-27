@@ -21,7 +21,7 @@ Where each file of the prompt bundle in `skills/contract_review/playbook/` comes
 | `<type>/SKILL.md` (nda, msa, sow) | `v1.1/skills/trinetix-<type>-review/SKILL.md` | drops *Package references* and *What to deliver*; moves *Before signature* to `signature_gate.md`; file links become their text |
 | `baa/SKILL.md` | `v1.0/BAA Review Skill/SKILL.md` | `references/` pointers rewritten to inline phrasing |
 | `<type>/playbook_matrix.md` | `data/contract_review_skills/v1.1/references/contract-playbook.md` §5 MSA, §6 SOW, §7 NDA, §8 BAA | copy |
-| `<type>/signature_gate.md` | nda, msa, sow: the skill's *Before signature*; baa: `v1.0/BAA Review Skill/references/no_signature_checklist.md` | copy; the BAA gate gets the placeholder blocker line (Layer 1) |
+| `<type>/signature_gate.md` | nda, msa, sow: the skill's *Before signature*; baa: `v1.0/BAA Review Skill/references/no_signature_checklist.md` | copy, plus the placeholder blocker line (Layer 1): appended to the v1.1 gates, inserted into the BAA checklist's Automatic blockers |
 
 ## Bundle assembly order
 

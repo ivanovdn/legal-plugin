@@ -23,6 +23,8 @@ import pytest
 
 from scripts.build_playbook import (
     NO_SIG_PLACEHOLDER_BLOCKER,
+    V11_GATE_PLACEHOLDER_BLOCKER,
+    assert_no_file_links,
     split_playbook,
     split_skill,
     strip_file_links,
@@ -114,6 +116,13 @@ def test_signature_gate_is_the_skills_before_signature():
     assert "Signature may proceed" in sow and "**Complete**" in sow and "**Open**" in sow
 
 
+@pytest.mark.parametrize("ctype", ["nda", "msa", "sow"])
+def test_v11_gates_end_with_the_placeholder_blocker(ctype: str):
+    # Measured 2026-11-27: without it, v1.1 reviews rated blanks Yellow ("business
+    # to fill") in 4 of 28 runs; spec §6's contingency.
+    assert _read(f"{ctype}/signature_gate.md").rstrip().endswith(V11_GATE_PLACEHOLDER_BLOCKER)
+
+
 def test_baa_keeps_its_v10_skill_and_checklist():
     skill = _read("baa/SKILL.md")
     assert "# BAA Review Skill" in skill
@@ -143,6 +152,7 @@ def test_placeholder_cue_toggle_drops_the_completeness_lines_and_the_baa_blocker
         _run_build({**os.environ, "PLAYBOOK_PLACEHOLDER_CUE": "0"})
         assert "Completeness and current wording" not in _read("global/output_format.md")
         assert NO_SIG_PLACEHOLDER_BLOCKER not in _read("baa/signature_gate.md")
+        assert V11_GATE_PLACEHOLDER_BLOCKER not in _read("nda/signature_gate.md")
     finally:
         _run_build()
     assert "Completeness and current wording" in _read("global/output_format.md")
@@ -201,6 +211,26 @@ def test_split_playbook_fails_loudly_on_a_missing_section():
     text = V11_PLAYBOOK.read_text(encoding="utf-8").replace("## 9. Approval Matrix", "## Approval Matrix")
     with pytest.raises(SystemExit):
         split_playbook(text)
+
+
+def test_split_playbook_fails_loudly_when_a_type_section_holds_other_rows():
+    # A reissue that swapped §7 and §8 would give NDA reviews the BAA rows.
+    text = V11_PLAYBOOK.read_text(encoding="utf-8")
+    with pytest.raises(SystemExit):
+        split_playbook(text.replace("| NDA-0", "| BAA-0"))
+
+
+def test_split_playbook_fails_loudly_when_risk_rating_loses_a_table():
+    text = V11_PLAYBOOK.read_text(encoding="utf-8")
+    assert "| **Consult** | **When** |\n| --- | --- |\n" in text
+    with pytest.raises(SystemExit):
+        split_playbook(text.replace("| **Consult** | **When** |\n| --- | --- |\n", ""))
+
+
+def test_a_file_link_in_any_output_stops_the_build():
+    assert_no_file_links({PLAYBOOK / "nda" / "SKILL.md": "no links here"})
+    with pytest.raises(SystemExit):
+        assert_no_file_links({PLAYBOOK / "nda" / "SKILL.md": "see the [model](assets/model.docx)"})
 
 
 def test_strip_file_links_keeps_the_label():
