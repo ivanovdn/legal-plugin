@@ -67,10 +67,11 @@ SKILL_GATE = "Before signature"
 # Missing Context finding is what turns blank signature blocks into structured
 # blockers. Its output-format half now lives in the app-owned
 # review_output_format.md ("### Completeness and current wording"); its gate half is
-# inserted into the BAA gate's "Automatic blockers" list (the v1.0 checklist) and
-# appended to each v1.1 gate, which names placeholders but never says they block:
-# measured 2026-11-27, without it v1.1 reviews rated blanks Yellow ("business to
-# fill") in 4 of 28 runs (spec §6's contingency).
+# inserted into the BAA gate's "Automatic blockers" list (the v1.0 checklist), and
+# V11_GATE_PLACEHOLDER_BLOCKER closes every gate: the v1.1 gates name placeholders
+# but never say they block — measured 2026-11-27, without it v1.1 reviews rated
+# blanks Yellow ("business to fill") in 4 of 28 runs (spec §6's contingency) — and
+# the BAA bullet alone left the signature blocks out in 2 of 13 runs.
 V11_GATE_PLACEHOLDER_BLOCKER = (
     "Unresolved placeholders, blank fields, or unfilled signature / execution blocks "
     "(for example `[__]`, `[Legal Name]`, `[Month] [Date], [Year]`, `[Address]`) are "
@@ -221,6 +222,9 @@ def _baa_gate() -> str:
         checklist = checklist.replace(
             NO_SIG_BLOCKER_ANCHOR, NO_SIG_PLACEHOLDER_BLOCKER + "\n" + NO_SIG_BLOCKER_ANCHOR, 1
         )
+        # The bullet alone left the signature blocks out in 2 of 13 runs under the
+        # v1.1 globals; the v1.1 gates' closing line asks for one finding per blank.
+        checklist = checklist.rstrip() + "\n\n" + V11_GATE_PLACEHOLDER_BLOCKER
     return checklist.strip() + "\n"
 
 

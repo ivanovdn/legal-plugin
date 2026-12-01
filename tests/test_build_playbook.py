@@ -116,10 +116,11 @@ def test_signature_gate_is_the_skills_before_signature():
     assert "Signature may proceed" in sow and "**Complete**" in sow and "**Open**" in sow
 
 
-@pytest.mark.parametrize("ctype", ["nda", "msa", "sow"])
-def test_v11_gates_end_with_the_placeholder_blocker(ctype: str):
+@pytest.mark.parametrize("ctype", TYPES)
+def test_every_gate_ends_with_the_placeholder_blocker(ctype: str):
     # Measured 2026-11-27: without it, v1.1 reviews rated blanks Yellow ("business
-    # to fill") in 4 of 28 runs; spec §6's contingency.
+    # to fill") in 4 of 28 runs; spec §6's contingency. The BAA's v1.0 checklist
+    # bullet alone left its signature blocks out in 2 of 13 runs under the v1.1 globals.
     assert _read(f"{ctype}/signature_gate.md").rstrip().endswith(V11_GATE_PLACEHOLDER_BLOCKER)
 
 
@@ -152,7 +153,8 @@ def test_placeholder_cue_toggle_drops_the_completeness_lines_and_the_baa_blocker
         _run_build({**os.environ, "PLAYBOOK_PLACEHOLDER_CUE": "0"})
         assert "Completeness and current wording" not in _read("global/output_format.md")
         assert NO_SIG_PLACEHOLDER_BLOCKER not in _read("baa/signature_gate.md")
-        assert V11_GATE_PLACEHOLDER_BLOCKER not in _read("nda/signature_gate.md")
+        for ctype in TYPES:
+            assert V11_GATE_PLACEHOLDER_BLOCKER not in _read(f"{ctype}/signature_gate.md"), ctype
     finally:
         _run_build()
     assert "Completeness and current wording" in _read("global/output_format.md")

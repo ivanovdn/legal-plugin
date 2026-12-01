@@ -61,3 +61,5 @@ Use this language only when all blockers are resolved:
 Use this language when any blocker remains:
 
 “DO NOT SEND FOR SIGNATURE.”
+
+Unresolved placeholders, blank fields, or unfilled signature / execution blocks (for example `[__]`, `[Legal Name]`, `[Month] [Date], [Year]`, `[Address]`) are signature blockers: raise each as its own Missing Context finding.
