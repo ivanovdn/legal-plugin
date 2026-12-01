@@ -67,7 +67,7 @@ def detect_contract_type(text: str) -> tuple[str, bool]:
 
 
 def load_playbook_bundle(contract_type: str) -> str:
-    """The assembled per-type playbook bundle (role -> ... -> No-Signature Gate),
+    """The assembled per-type playbook bundle (how to use -> ... -> the type's signature check),
     wrapped for a contract review."""
     return load_bundle(_PLAYBOOK_DIR, contract_type)
 

@@ -61,9 +61,9 @@ def _check_citations(
 # negotiation item; Green is clean.
 _RATING_BLOCKERS = {"red", "missing context"}
 _RATING_WARN = {"yellow"}
-# The explicit signature verdict the team's format emits in "# Review Summary"
-# and "# No Signature Checklist Result". parser.ts treats this phrase anywhere
-# in the text as not-ready.
+# The do-not-send verdict every type's signature check gives (all four word it
+# "do not send for signature"); the app-owned format repeats it in "# Review
+# Summary" and "# No Signature Checklist Result". parser.ts reads it as blocked.
 _DO_NOT_SIGN = re.compile(r"do not send for signature", re.I)
 
 

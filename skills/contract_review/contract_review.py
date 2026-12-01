@@ -2,10 +2,11 @@
 """Contract review — applies the Trinetix legal-team playbook clause-by-clause.
 
 Loads the per-type playbook bundle (skills/contract_review/playbook/) via
-`skills.grounding.load_playbook_bundle`. Bundle = global rules (role, principles,
-risk rating, approval matrix, output format, AI review procedure, external
-comments, contract selection, clause bank, no-signature checklist) + the
-per-type SKILL.md + per-type clause matrix. See docs/playbook_cross_reference.md.
+`skills.grounding.load_playbook_bundle`. Bundle = the v1.1 playbook's global
+sections (how to use, principles, risk rating, approval matrix, AI review
+procedure, external comments, contract selection, clause bank) + the app-owned
+output format + the per-type SKILL.md and clause matrix + the type's signature
+check, read last (BAA from v1.0). See docs/playbook_cross_reference.md.
 
 Contract type is detected from the uploaded text via a cheap heading-keyword
 heuristic in `skills.grounding.detect_contract_type`. When detection is ambiguous,
@@ -29,8 +30,8 @@ from skills.grounding import (
 logger = logging.getLogger(__name__)
 
 # Runtime directive appended to the system message after the canonical bundle.
-# The team's required output format leaves one detail open to interpretation:
-# nothing in `shared_operating_rules.md` explicitly forbids combining multiple
+# The seven-table output format (app-owned since playbook v1.1) leaves one detail
+# open to interpretation: nothing in it explicitly forbids combining multiple
 # findings into one Suggested Redlines row. The model sometimes coalesces
 # adjacent placeholders (e.g. "Preamble / Effective Date" + "Preamble / Parties"
 # → one row "Insert [Legal Name], [Address], [Month] [Date], [Year]"), which

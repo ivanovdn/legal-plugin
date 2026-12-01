@@ -164,7 +164,7 @@ legal-plugin/
 
 Playbook-driven skills pair a Python function with a playbook the legal team edits:
 - `contract_generation/` — `contract_generation.py` + `SKILL.md`, loaded by `load_skill_prompt()`
-- `contract_review/` — `contract_review.py` + the generated per-type bundle in `playbook/` (built by `scripts/build_playbook.py` from `data/contract_review_skills/`, loaded by `load_bundle()` via `skills/grounding.py`)
+- `contract_review/` — `contract_review.py` + the generated per-type bundle in `playbook/` (built by `scripts/build_playbook.py` from `data/contract_review_skills/v1.1/`, BAA from `v1.0/`, with the app-owned seven-table format `review_output_format.md`; loaded by `load_bundle()` via `skills/grounding.py`)
 - `compliance_check.py`, `drafting.py` and `legal_research/` have no SKILL.md — their prompts live in code (`prompts.py` for legal_research)
 
 The playbook is loaded via `load_skill_prompt()` / `load_bundle()` from `skills/base.py`, which wrap it with a **ceiling constraint**: the LLM will ONLY follow the playbook instructions, never improvise from its pretraining knowledge. If the playbook doesn't cover something, the LLM says "Not covered by current playbook" and stops.

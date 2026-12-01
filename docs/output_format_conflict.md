@@ -1,5 +1,7 @@
 # Output-Format Conflict — source audit + decision doc (#2)
 
+> **Superseded 2026-11-27:** v1.1 of the legal package replaced these sources; the seven-table format is now app-owned (`skills/contract_review/review_output_format.md`). See [the v1.1 packaging decision](decisions/2026-11-27-playbook-v1.1-packaging.md).
+
 > **Purpose.** Decide how to resolve the contract-review output-format conflict.
 > This version is anchored to the **source** materials in `data/contract_review_skills/`
 > (the legal team's `.docx` + per-type `SKILL.md` + `references/`), not the generated

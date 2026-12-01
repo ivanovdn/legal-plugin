@@ -3,8 +3,8 @@
 
 Compaction exists to protect the CONTRACT, not to make things fit. History is
 compressible; the document, the playbook and the prior review are not. On a
-grounded MSA turn the fixed content is 131,446 chars of a 150,000-char budget,
-so history's entire allowance is 18,554 chars — and those chars are the
+grounded MSA turn the fixed content is 146,728 chars of a 165,000-char budget
+(playbook v1.1), so history's entire allowance is 18,272 chars — and those are the
 difference between the model reading the signature blocks and not.
 
 The format is EXTRACTIVE — short verbatim quotes carrying the
