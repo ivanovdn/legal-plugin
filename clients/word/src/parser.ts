@@ -521,16 +521,25 @@ function clauseWords(clause: string): string[] {
   return (clause.toLowerCase().match(/\p{L}{4,}/gu) ?? []).filter((w) => w !== "section" && w !== "clause");
 }
 
+/** "Section 3(i) (Non-compete)" → "3(i)"; "" when the clause doesn't start with a number. */
+function sectionNumber(clause: string): string {
+  const m = /^\s*(?:(?:section|clause|paragraph)\s+|§\s*|s\.\s*)?(\d+(?:\.\d+)*(?:\([a-z0-9]{1,4}\))*)/i.exec(clause);
+  return m ? m[1].toLowerCase() : "";
+}
+
 /**
  * Does this Red/Missing row describe this finding? Yes on the same clause, or on the
- * same Issue ID when the clause names share a word. The ID alone is not enough: the
- * model sometimes restarts the numbering in the second table, and its row 3 is then
- * a different item from finding 3.
+ * same Issue ID when the clauses share a word or the section number (the second table
+ * often shortens "Section 3 (Recipients)" to "Section 3"). The ID alone is not enough:
+ * the model sometimes restarts the numbering in the second table, and its row 3 is
+ * then a different item from finding 3.
  */
 function isSameItem(finding: Finding, row: Blocker): boolean {
   const clause = finding.clause.toLowerCase().trim();
   if (clause !== "" && row.clause.toLowerCase().trim() === clause) return true;
   if (row.issueId === "" || row.issueId !== finding.issueId) return false;
+  const number = sectionNumber(finding.clause);
+  if (number !== "" && sectionNumber(row.clause) === number) return true;
   const words = clauseWords(finding.clause);
   return clauseWords(row.clause).some((w) => words.includes(w));
 }

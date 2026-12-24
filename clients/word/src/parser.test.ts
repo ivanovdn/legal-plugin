@@ -545,3 +545,23 @@ pass(
   sameClauseTwice.blockers.map((b) => b.whyItBlocks).join(" ") === "Shuts out advisers. Open liability.",
   "two items on one clause: each keeps its own reason",
 );
+
+// The second table shortens "Section 3 (Permitted Recipients)" to "Section 3": same ID and
+// same section number, so one item (5 duplicate cards in reviews of one public NDA, 2026-12-24). A restarted
+// numbering gives the same ID to another section, and that row must still get its card.
+const shortenedClause = parseContractReview(`# Key Findings
+| Issue ID | Clause / section | Rating | Issue | Required action | Owner |
+|---|---|---|---|---|---|
+| F1 | Section 3 (Permitted Recipients) | Red | No advisers. | Add them. | Legal |
+| F2 | Section 3(i) (Non-compete) | Red | Restricts competing. | Delete. | Legal |
+| F3 | Section 11 (Governing Law) | Red | Swiss law. | Change. | CLCO |
+
+# Red and Missing Context Items
+| Issue ID | Type | Clause / section | Why it blocks signature | Required action | Approver / owner |
+|---|---|---|---|---|---|
+| F1 | Red | Section 3 | Advisers are shut out. | Add them. | Legal |
+| F2 | Red | Section 3(i) | Hidden covenant. | Delete. | Legal |
+| F3 | Red | Section 1 | Unmarked information is lost. | Widen. | Legal |
+`);
+pass(shortenedClause.findings.length === 4, "shortened clause: one card per item, and the restarted ID keeps its own");
+pass(shortenedClause.blockers[0]?.whyItBlocks === "Advisers are shut out.", "shortened clause: the reason reaches its card");
