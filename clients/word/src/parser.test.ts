@@ -443,3 +443,105 @@ const bareMissing = parseContractReview(`# Key Findings
 pass(bareMissing.findings.length === 1 && bareMissing.findings[0].risk === "MISSING_CONTEXT",
   "bare Missing rating reads as Missing Context");
 pass(bareMissing.blockers.length === 1, "bare Missing finding is a blocker");
+
+// ──────────────────────────────────────────────────────────────────────────
+// Sample 12 — a serious item listed ONLY in "Red and Missing Context Items".
+// Seen in 27 of 295 saved reviews (2026-12-24): the model leaves the Red rows
+// out of Key Findings, and the pane showed the attorney nothing about them.
+// Such a row becomes a finding, so its card, the counts and the blockers agree.
+// ──────────────────────────────────────────────────────────────────────────
+
+const onlyInSecondTable = parseContractReview(`# Key Findings
+| Issue ID | Clause / section | Rating | Issue | Required action | Owner |
+|---|---|---|---|---|---|
+| 1 | Preamble / Parties | Missing Context | Name is blank. | Fill name. | Sales |
+| 2 | Section 7 / Term | Yellow | Three-year term. | Confirm. | Legal |
+| 3 | Section 5 / Return | Red | No legal copy. | Add exception. | Legal |
+
+# Red and Missing Context Items
+| Issue ID | Type | Clause / section | Why it blocks signature | Required action | Approver / owner |
+|---|---|---|---|---|---|
+| 1 | Missing Context | Preamble / Parties | Party unknown. | Fill name. | Sales |
+| 2 | Red | Section 7 / Term | Trade secrets end. | Protect them. | Legal |
+| 3 | Missing Context | Signature Block | "Signed by: [__]" is blank. | Complete it. | Business |
+| 9 | Red | Section 2b / Recipients | "solely to employees" shuts out advisers. | Allow advisers. | CLCO |
+| 10 | Yellow | Section 9 / Remedies | Injunctions. | None. | Legal |
+
+# Suggested Redlines / Fallbacks
+| Issue ID | Clause / section | Action | Proposed wording or instruction | External comment |
+|---|---|---|---|---|
+| 9 | Section 2b / Recipients | Replace | to employees and professional advisers | Needed for advice. |
+`);
+const onlyRed = onlyInSecondTable.findings.find((f) => f.clause === "Section 2b / Recipients");
+pass(onlyRed?.risk === "RED", "second-table-only Red becomes a finding");
+pass(onlyRed?.issue === '"solely to employees" shuts out advisers.', "its issue text is 'why it blocks'");
+pass(onlyRed?.anchors[0] === "solely to employees", "its quote can be located in the document");
+pass(onlyRed?.redline === "to employees and professional advisers", "it gets its suggested redline");
+pass(onlyRed?.owner === "CLCO" && onlyRed?.requiredAction === "Allow advisers.", "it keeps action and approver");
+pass(
+  onlyInSecondTable.blockers.map((b) => b.clause).sort().join("; ") ===
+    "Preamble / Parties; Section 2b / Recipients; Section 5 / Return; Signature Block",
+  "blockers: both tables, each item once, no Yellow",
+);
+pass(
+  onlyInSecondTable.counts.red === 2 && onlyInSecondTable.counts.missingContext === 2,
+  "counts include the second-table-only items",
+);
+pass(
+  onlyInSecondTable.findings.filter((f) => f.clause === "Section 7 / Term").map((f) => f.risk).join() === "YELLOW",
+  "Key Findings still decides the rating of an item in both tables",
+);
+// The second table restarted its numbering: its row 3 is not Key Finding 3.
+pass(
+  onlyInSecondTable.blockers.find((b) => b.clause === "Section 5 / Return")?.whyItBlocks === "No legal copy.",
+  "a renumbered row does not lend its text to another item",
+);
+pass(
+  parseContractReview(`# Key Findings
+| Issue ID | Clause / section | Rating | Issue | Required action | Owner |
+|---|---|---|---|---|---|
+| I4 | Liability (no clause) | Red | Nothing on misuse. | Add clause. | Legal |
+
+# Red and Missing Context Items
+| Issue ID | Type | Clause / section | Why it blocks signature | Required action | Approver / owner |
+|---|---|---|---|---|---|
+| I4 | Red | Liability (absence) | No recourse. | Add clause. | CLCO |
+`).blockers.map((b) => b.whyItBlocks).join() === "No recourse.",
+  "same ID, clause worded differently: one item, enriched",
+);
+
+// ──────────────────────────────────────────────────────────────────────────
+// Sample 13 — a cell holding an escaped pipe (`\|`). Splitting the row on it
+// shifted every column, no rating was recognised and all 11 findings vanished
+// (a saved review of a public NDA, 2026-12-24).
+// ──────────────────────────────────────────────────────────────────────────
+
+const escapedPipe = parseContractReview(`# Key Findings
+| Issue ID | Clause / section | Rating | Issue | Required action | Owner |
+|---|---|---|---|---|---|
+| F-01 | Preamble \\| "by and between" | Red | Party not named. | Name it. | Sales |
+| F-02 | Section 7 | Yellow | Illinois law. | Confirm. | Legal \\|
+`);
+pass(escapedPipe.findings.length === 2, "escaped pipe: no finding is lost");
+pass(escapedPipe.findings[0]?.risk === "RED", "escaped pipe: the rating stays in its column");
+pass(escapedPipe.findings[0]?.clause === 'Preamble | "by and between"', "escaped pipe: shown as a plain pipe");
+
+// Two problems in one clause, listed in both tables: two items, not four, and each
+// keeps its own "why it blocks" (65 duplicate cards on the saved reviews without this).
+const sameClauseTwice = parseContractReview(`# Key Findings
+| Issue ID | Clause / section | Rating | Issue | Required action | Owner |
+|---|---|---|---|---|---|
+| F3 | Section 2 | Red | Only employees may receive it. | Widen. | Legal |
+| F4 | Section 2 | Red | Nobody answers for misuse. | Add clause. | Legal |
+
+# Red and Missing Context Items
+| Issue ID | Type | Clause / section | Why it blocks signature | Required action | Approver / owner |
+|---|---|---|---|---|---|
+| F3 | Red | Section 2 | Shuts out advisers. | Widen. | Legal |
+| F4 | Red | Section 2 | Open liability. | Add clause. | CLCO |
+`);
+pass(sameClauseTwice.findings.length === 2, "two items on one clause: no duplicate cards");
+pass(
+  sameClauseTwice.blockers.map((b) => b.whyItBlocks).join(" ") === "Shuts out advisers. Open liability.",
+  "two items on one clause: each keeps its own reason",
+);

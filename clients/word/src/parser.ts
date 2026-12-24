@@ -145,15 +145,22 @@ function parseKVBlock(body: string): Map<string, string> {
   return kv;
 }
 
+/** Stands in for `\|` while a table row is split; never occurs in model output. */
+const ESCAPED_PIPE = "\u0000";
+
 /** Parse a GFM-style markdown table; returns array of {header: cell} dicts. */
 function parseTable(body: string): Record<string, string>[] {
   const lines = body.split("\n").map((l) => l.trim()).filter((l) => l.startsWith("|"));
   if (lines.length < 2) return [];
+  // An escaped pipe (`\|`) is cell text, so hide it BEFORE splitting: splitting on it
+  // shifts every column after it, the rating is not recognised and the finding is lost.
+  // (No lookbehind split — older Mac webviews reject the regex and the pane won't load.)
   const cells = (line: string) =>
     line
+      .replace(/\\\|/g, ESCAPED_PIPE)
       .replace(/^\||\|$/g, "")
       .split("|")
-      .map((c) => c.trim().replace(/<br\s*\/?>/gi, "\n").replace(/\\\|/g, "|"));
+      .map((c) => c.trim().replace(/<br\s*\/?>/gi, "\n").split(ESCAPED_PIPE).join("|"));
   const headers = cells(lines[0]).map((h) => h.toLowerCase());
   // Skip the separator row (---|---|---).
   const dataLines = lines.slice(1).filter((l) => !/^\|[-:\s|]+\|$/.test(l));
@@ -377,29 +384,35 @@ function parseGate(body: string): NoSignatureGate {
   };
 }
 
+function makeFinding(
+  risk: Risk,
+  fields: Pick<Finding, "issueId" | "clause" | "issue" | "requiredAction" | "owner">,
+): Finding {
+  const anchors = buildAnchors(fields.issue, fields.clause);
+  return {
+    ...fields,
+    risk,
+    currentText: anchors[0] ?? "",
+    anchors,
+    hasQuotedText: !!extractQuoted(fields.issue),
+    redline: "", // filled in by mergeRedlines
+    rationale: fields.issue, // legacy field; team format folds rationale into Issue
+    externalComment: "",
+  };
+}
+
 function parseFindings(body: string): Finding[] {
   return parseTable(body)
     .map((row): Finding | null => {
       const risk = normalizeRisk(pick(row, "rating", "risk"));
       if (!risk) return null;
-      const issue = pick(row, "issue");
-      const clause = pick(row, "clause / section", "clause", "section");
-      const quoted = extractQuoted(issue);
-      const anchors = buildAnchors(issue, clause);
-      return {
+      return makeFinding(risk, {
         issueId: pick(row, "issue id"),
-        clause,
-        risk,
-        issue,
-        currentText: anchors[0] ?? "",
-        anchors,
-        hasQuotedText: !!quoted,
-        redline: "", // filled in by mergeRedlines
-        rationale: issue, // legacy field; team format folds rationale into Issue
+        clause: pick(row, "clause / section", "clause", "section"),
+        issue: pick(row, "issue"),
         requiredAction: pick(row, "required action"),
         owner: pick(row, "owner"),
-        externalComment: "",
-      };
+      });
     })
     .filter((f): f is Finding => f !== null);
 }
@@ -503,40 +516,74 @@ function parseBlockerRows(body: string): Blocker[] {
   }));
 }
 
+/** The words that name a clause, without the generic "Section" / "Clause" and numbers. */
+function clauseWords(clause: string): string[] {
+  return (clause.toLowerCase().match(/\p{L}{4,}/gu) ?? []).filter((w) => w !== "section" && w !== "clause");
+}
+
 /**
- * Derive the spec-conformant Blockers list.
+ * Does this Red/Missing row describe this finding? Yes on the same clause, or on the
+ * same Issue ID when the clause names share a word. The ID alone is not enough: the
+ * model sometimes restarts the numbering in the second table, and its row 3 is then
+ * a different item from finding 3.
+ */
+function isSameItem(finding: Finding, row: Blocker): boolean {
+  const clause = finding.clause.toLowerCase().trim();
+  if (clause !== "" && row.clause.toLowerCase().trim() === clause) return true;
+  if (row.issueId === "" || row.issueId !== finding.issueId) return false;
+  const words = clauseWords(finding.clause);
+  return clauseWords(row.clause).some((w) => words.includes(w));
+}
+
+/**
+ * Red / Missing Context rows that Key Findings does not have, as findings.
  *
- * The team's required output format types the "Red and Missing Context Items"
- * table as a strict subset of Key Findings where rating ∈ {Red, Missing Context}.
- * The LLM is often non-conformant (puts Yellow rows in there, or omits a
- * Red/Missing Context finding from the blocker table entirely). We rebuild
- * the list from Key Findings (the comprehensive source of truth) and enrich
- * each blocker with "why it blocks" + "approver" from the matching Red/Missing
- * row when available — matched first by Issue ID, then by clause-name.
+ * The format wants every item in Key Findings, but the model sometimes lists a
+ * serious one only in the "Red and Missing Context Items" table (27 of 295 saved
+ * reviews, 2026-12-24). Dropping it hides a blocker from the attorney. For an item
+ * in both tables Key Findings still decides the rating.
+ */
+function findingsOnlyInBlockerTable(findings: Finding[], rawBlockerRows: Blocker[]): Finding[] {
+  return rawBlockerRows.flatMap((b) => {
+    const risk = normalizeRisk(b.type);
+    if (risk !== "RED" && risk !== "MISSING_CONTEXT") return [];
+    if (findings.some((f) => isSameItem(f, b))) return [];
+    return [
+      makeFinding(risk, {
+        issueId: b.issueId,
+        clause: b.clause,
+        issue: b.whyItBlocks,
+        requiredAction: b.requiredAction,
+        owner: b.approverOwner,
+      }),
+    ];
+  });
+}
+
+/**
+ * Derive the spec-conformant Blockers list: every Red / Missing Context finding,
+ * with "why it blocks" + "approver" from its Red/Missing row when there is one.
+ *
+ * The raw table is not shown as it is, because the model is often non-conformant:
+ * it puts Yellow rows in there, or omits a Red/Missing Context finding. `findings`
+ * must already hold the rows only the raw table had (findingsOnlyInBlockerTable).
  */
 function deriveBlockers(findings: Finding[], rawBlockerRows: Blocker[]): Blocker[] {
-  const byIssueId = new Map<string, Blocker>();
-  const byClause = new Map<string, Blocker>();
-  for (const b of rawBlockerRows) {
-    if (b.issueId) byIssueId.set(b.issueId, b);
-    if (b.clause) byClause.set(b.clause.toLowerCase().trim(), b);
-  }
-  const out: Blocker[] = [];
-  for (const f of findings) {
-    if (f.risk !== "RED" && f.risk !== "MISSING_CONTEXT") continue;
-    const enrich =
-      (f.issueId ? byIssueId.get(f.issueId) : undefined) ??
-      byClause.get(f.clause.toLowerCase().trim());
-    out.push({
-      issueId: f.issueId,
-      type: f.risk === "RED" ? "Red" : "Missing Context",
-      clause: f.clause,
-      whyItBlocks: enrich?.whyItBlocks || f.issue,
-      requiredAction: enrich?.requiredAction || f.requiredAction,
-      approverOwner: enrich?.approverOwner || f.owner,
+  return findings
+    .filter((f) => f.risk === "RED" || f.risk === "MISSING_CONTEXT")
+    .map((f) => {
+      // Two problems in one clause share its name, so the row with the same ID goes first.
+      const rows = rawBlockerRows.filter((b) => isSameItem(f, b));
+      const row = rows.find((b) => b.issueId === f.issueId) ?? rows[0];
+      return {
+        issueId: f.issueId,
+        type: f.risk === "RED" ? "Red" : "Missing Context",
+        clause: f.clause,
+        whyItBlocks: row?.whyItBlocks || f.issue,
+        requiredAction: row?.requiredAction || f.requiredAction,
+        approverOwner: row?.approverOwner || f.owner,
+      };
     });
-  }
-  return out;
 }
 
 function parseQuestions(body: string): BusinessQuestion[] {
@@ -556,13 +603,14 @@ export function parseContractReview(markdown: string): ReviewSummary {
   const businessQuestions = parseQuestions(sections.get("business questions") ?? "");
   const gate = parseGate(sections.get("no signature checklist result") ?? "");
 
+  findings.push(...findingsOnlyInBlockerTable(findings, rawBlockerRows));
+
   mergeRedlines(findings, sections.get("suggested redlines / fallbacks") ?? "");
 
   findings.sort((a, b) => RISK_ORDER[a.risk] - RISK_ORDER[b.risk]);
 
   // Derive the spec-conformant blockers list AFTER findings are populated +
-  // sorted. Source of truth is Key Findings; the raw Red/Missing-Context
-  // table only provides supplemental "why it blocks" and "approver" data.
+  // sorted, so the blockers, the cards and the counts always reconcile.
   const blockers = deriveBlockers(findings, rawBlockerRows);
 
   const counts = {
