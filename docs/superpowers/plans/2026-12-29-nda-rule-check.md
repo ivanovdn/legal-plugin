@@ -48,16 +48,18 @@
 
 **Files:** `data/case-sets/word_wait_test.py` (gitignored, already written and tried with a 2-second wait).
 
-- [ ] **Step 1: Start the stand-in**
+- [x] **Step 1: Start the stand-in**
 
 Run: `.venv/bin/python data/case-sets/word_wait_test.py 360 <saved review> <log>`, with a saved review that has an item only in its second table, from the test NDA that exists as a Word file.
 Expected in the log: `stand-in ready on port 8000, wait 360 s`
 
-- [ ] **Step 2: The owner starts the pane** with `npm run dev` in `clients/word` (it asks for the Mac password: the 30-day developer certificate has expired), opens the Word file named in the message to them, and presses Review.
+- [x] **Step 2: The owner starts the pane** with `npm run dev` in `clients/word` (it asks for the Mac password: the 30-day developer certificate has expired), opens the Word file named in the message to them, and presses Review.
 
-- [ ] **Step 3: Read the log**
+- [x] **Step 3: Read the log**
 
 Expected: `pane event turn_waited review 36xxxx` and no `client_error`. In the pane: 6 findings, one of them "Execution Block", which only the second table has (without the pane fix there would be 5).
+
+**Result, 2026-12-29 (Word for Mac): passed.** Word waited 360.1 s and showed all 6 findings, "Execution Block" included; the owner added five of them to the document as comments. The same request without Word also took 360.0 s.
 
 - [ ] **Step 4: Gate.** Pass: ask the owner for the OK to merge and push `fix/pane-lost-findings`, this branch already contains it. Fail: write down after how many seconds Word gave up, send the same request with `curl` through the dev server to rule out the server, stop here and ask the owner.
 
