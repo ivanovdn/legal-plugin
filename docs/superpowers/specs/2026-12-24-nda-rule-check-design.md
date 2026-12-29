@@ -1,6 +1,6 @@
 # NDA reviews check every playbook rule
 
-Date: 2026-12-24 · Status: approved by the owner 2026-12-29, approach A, with today's review plus the pane fix as the fallback · [Plan](../plans/2026-12-29-nda-rule-check.md)
+Date: 2026-12-24 · Status: **not built**. Approved 2026-12-29 with today's review plus the pane fix as the fallback; the trial before building missed a mark the same day ([decision](../../decisions/2026-12-29-nda-rule-check-stopped.md)), so the fallback stays
 
 ## Why
 
@@ -16,7 +16,7 @@ We tested a second way: first ask about each playbook rule on its own, then let 
 | Other wrong or debatable Reds, 10 reviews | 2 | 3 | 20 |
 | Median time | about 1.5 min | same | about 3.5 min |
 
-Limits of that test: two NDAs, and one person's keys and scoring (Claude's). On four NDAs used for tuning, one review each, all 11 serious problems were found but only 6 were rated Red.
+Limits of that test: two NDAs, and one person's keys and scoring (Claude's). Found later: the quick checks repeat their answers within a day, so the ten reviews with the rule check hold only about three separate sets of them. On four NDAs used for tuning, one review each, all 11 serious problems were found but only 6 were rated Red.
 
 ## Goals
 
