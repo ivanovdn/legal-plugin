@@ -61,7 +61,7 @@ Expected: `pane event turn_waited review 36xxxx` and no `client_error`. In the p
 
 **Result, 2026-12-29 (Word for Mac): passed.** Word waited 360.1 s and showed all 6 findings, "Execution Block" included; the owner added five of them to the document as comments. The same request without Word also took 360.0 s.
 
-- [ ] **Step 4: Gate.** Pass: ask the owner for the OK to merge and push `fix/pane-lost-findings`, this branch already contains it. Fail: write down after how many seconds Word gave up, send the same request with `curl` through the dev server to rule out the server, stop here and ask the owner.
+- [x] **Step 4: Gate.** Passed; `fix/pane-lost-findings` merged and pushed to GitHub on 2026-12-29 with the owner's OK (Azure DevOps waits for the owner to sign in). Fail: write down after how many seconds Word gave up, send the same request with `curl` through the dev server to rule out the server, stop here and ask the owner.
 
 ---
 
@@ -71,16 +71,16 @@ Expected: `pane event turn_waited review 36xxxx` and no `client_error`. In the p
 
 **Produces:** `public-ndas/runs/frozen5/review_options.py`, the wording Tasks 3 and 4 port word for word.
 
-- [ ] **Step 1: Make the round 1 changes in `review_options.py`**
+- [x] **Step 1: Make the round 1 changes in `review_options.py`**
 
-1. Two notes, appended to the rule text of one check each:
-   - NDA-001: `Note for this check: a party's name, address or signature that is only left blank is not a wrong party role. The blank-fields check reports it.`
-   - NDA-011: `Note for this check: a limit on what the confidential information may be used for (for example, not using it to compete) is a confidentiality duty, not a non-compete or another separate covenant.`
+1. Two checks that read their rule too widely (one-minute spot checks on Spark, 2026-12-29):
+   - NDA-011: a note that closes the question (inside the rule text the model ignored it): `- A limit on what the confidential information may be used for, such as "not use Confidential Information to compete", is a confidentiality duty: answer OK. A non-compete is a promise not to compete at all, whether or not confidential information is used.`
+   - NDA-001: no wording worked (three tried). When "Trinetix" is not in the text, code does not ask this question; it passes on one Missing Context line, to be reported inside the finding about the missing party name.
 2. `RESULTS_HEAD`, end of point 2: `Candidates from different rules that say the same protection is missing become one finding, in the clause where the fix belongs.`
 3. `parse`: a PROBLEM line with only one cell between number and verdict, and that cell not in quotation marks, has no quote. The cell is the comparison. The point is asked again; if the third try still has no quote, the answer is used with `NO_QUOTE`, unless `_says_no`.
 4. One rule, one entry: a `YELLOW AT MOST` candidate of a rule that also has a `RED IF REAL` one is folded into the first of those, as ` / Also short of the preferred position: <reason>`.
 
-- [ ] **Step 2: Replay the saved answers** (`runs/thinking/*.opt4.*.json`, `tune/thinking/*.opt4.*.json`) through the new `parse`
+- [x] **Step 2: Replay the saved answers** (`runs/thinking/*.opt4.*.json`, `tune/thinking/*.opt4.*.json`) through the new `parse`
 
 Expected: exactly the 7 known lines lose their quote, all in NDA-002; every other answer reads the same as with `frozen4`.
 
@@ -192,7 +192,8 @@ def run_rule_check(contract_text: str) -> RuleCheck
 
 | Test | Asserts |
 |---|---|
-| `test_a_clean_contract_takes_one_call_per_rule` | 14 calls; each has `think is False`, `options == {"temperature": 0.0, "num_ctx": 131072, "num_predict": 6144}`, `stream is False`, no `format`; result `total == 14`, `unfinished == 0`, message ends with `- none` |
+| `test_a_clean_contract_takes_one_call_per_rule` | contract naming Trinetix: 14 calls; each has `think is False`, `options == {"temperature": 0.0, "num_ctx": 131072, "num_predict": 6144}`, `stream is False`, no `format`; result `total == 14`, `unfinished == 0`, message ends with `- none` |
+| `test_an_unnamed_party_is_missing_context_not_a_wrong_role` | contract without "Trinetix": 13 calls, none for NDA-001; one `[NDA-001 Correct form; MISSING CONTEXT]` line; `total == 14`, `unfinished == 0` |
 | `test_only_the_missing_points_are_asked_again` | first answer lacks points 2 and 3 → second request's last message contains `Points without an answer: 2, 3.` |
 | `test_a_check_still_incomplete_after_three_tries_is_counted` | one unit never answers point 1 → 3 calls for it, `unfinished == 1`, its other answers are in the message |
 | `test_a_problem_without_a_quote_is_asked_again_then_passed_on` | 3 calls; the candidate carries `(the first check gave no wording from the contract: find the clause yourself)`; `unfinished == 0` |

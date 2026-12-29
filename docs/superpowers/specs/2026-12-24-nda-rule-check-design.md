@@ -63,7 +63,7 @@ Where the 20 extra Reds came from:
 | Extra Red | Count | What we do |
 |---|---|---|
 | "Not to use it to compete" read as a non-compete | 5 | Ours: tell the check that a limit on using the confidential information is confidentiality, not a separate covenant |
-| Party not named, although the name is only blank | 3 | Ours: blanks belong to the blank-fields check, not to "wrong party roles" |
+| Party not named, although the name is only blank | 3 | Ours: when "Trinetix" is not in the text, code skips the question about party roles and passes on "roles not confirmed yet" as Missing Context, which is the skill's own rule |
 | Missing trade-secret protection reported twice | 2 | Ours: one missing protection is one finding, in the clause where the fix belongs |
 | No use for internal training or examples | 5 | Question 1 for Legal |
 | Definition doesn't mention derived materials | 3 | Question 2 for Legal |
