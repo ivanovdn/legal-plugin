@@ -1,6 +1,6 @@
 # NDA reviews check every playbook rule
 
-Date: 2026-12-24 · Status: draft, waiting for the owner's approval
+Date: 2026-12-24 · Status: approved by the owner 2026-12-29, approach A, with today's review plus the pane fix as the fallback · [Plan](../plans/2026-12-29-nda-rule-check.md)
 
 ## Why
 
@@ -16,7 +16,7 @@ We tested a second way: first ask about each playbook rule on its own, then let 
 | Other wrong or debatable Reds, 10 reviews | 2 | 3 | 20 |
 | Median time | about 1.5 min | same | about 3.5 min |
 
-Limits of that test: two NDAs, and one person's keys and scoring (Claude's). On four NDAs used for tuning, some serious problems were found but rated Yellow.
+Limits of that test: two NDAs, and one person's keys and scoring (Claude's). On four NDAs used for tuning, one review each, all 11 serious problems were found but only 6 were rated Red.
 
 ## Goals
 
@@ -29,9 +29,20 @@ Limits of that test: two NDAs, and one person's keys and scoring (Claude's). On 
 
 **What would make it a failure:** attorneys stop trusting Red, or Word gives up before the answer arrives.
 
+## If it fails: today's review plus the pane fix
+
+The owner's condition for trying this (2026-12-29). The pane fix (`fix/pane-lost-findings`) is separate work, and it is merged first. So the fallback is on `main` before any code for the rule check exists, and it stays there whatever happens next.
+
+| When it fails | What we do |
+|---|---|
+| Word doesn't wait six minutes | Nothing is built. The owner decides whether approach C is worth a new design. |
+| The wording trial misses a limit twice | Nothing is built. The numbers go into a decision note. |
+| The finished version misses a limit | The owner decides: fix it, merge it switched off, or drop the branch. |
+| It causes trouble in the pilot | `REVIEW_RULE_CHECK=false` in the VM's `.env`, then recreate the backend container. No new build. |
+
 ## Approaches
 
-- **A. Every NDA review, automatically (recommended).** Nothing to learn, and every NDA gets the better review. Costs two more minutes each time.
+- **A. Every NDA review, automatically (chosen).** Nothing to learn, and every NDA gets the better review. Costs two more minutes each time.
 - **B. A separate "Thorough review" button.** The quick review stays the default, but it doesn't say what it missed, so nobody would know when to press the button.
 - **C. Show today's review first, add the extra findings later.** The best wait, but it needs background jobs, and the second answer can contradict the first while the attorney is already working.
 
@@ -58,7 +69,7 @@ Where the 20 extra Reds came from:
 | Definition doesn't mention derived materials | 3 | Question 2 for Legal |
 | Purpose too narrow | 2 | Question 3 for Legal |
 
-One more fault of ours: when an answer skips its quote column, "unrestricted use: No" was read as a problem. Such an answer will count as unanswered and be asked again.
+One more fault of ours: when an answer skips its quote column, "unrestricted use: No" was read as a problem. Such an answer will count as unanswered and be asked again. If the last try still has no quote, the problem is passed on marked as having none.
 
 **Questions for Legal.** Until they answer, the playbook's literal words stand, so those findings stay Red.
 1. The NDA allows use only "to evaluate internally" whether to do business. Is that a "total ban on internal training where needed" (Red), or nothing to report until the business needs it?
@@ -70,16 +81,20 @@ One more fault of ours: when an answer skips its quote column, "unrestricted use
 
 - **A check fails, or time runs out.** The quick checks get 240 seconds in total (they took 104–174 in 55 test runs). Whatever is finished is used, and the review always runs.
 - **The attorney is told.** An amber line on the Findings tab: "3 of 14 rule checks did not finish, so this review may miss problems." The turn records a new degradation code, `rule_check_incomplete`. The value is reset at the start of every turn, so an old warning can't reappear.
-- **The longer wait.** Pilot reviews have taken 110 seconds at most, and the slowest test review took almost five minutes. Neither the pane nor Caddy sets a time limit of its own, but Word's built-in browser might. So the first step, before anything else is built, is a test in Word on the Mac: the owner presses Review against a stand-in backend that answers after six minutes. Windows can only be checked in the pilot; the switch is the way back.
+- **The longer wait.** Pilot reviews have taken 110 seconds at most, and the slowest test review took almost five minutes. Neither the pane nor Caddy sets a time limit of its own, but Word's built-in browser might. So the first step, before anything else is built, is a test in Word on the Mac: the owner presses Review against a stand-in backend that answers after six minutes. Its answer is a saved review that also shows the pane fix, so one press tests both. Windows can only be checked in the pilot; the switch is the way back.
 - **Spark is shared.** Fourteen more calls mean more chances that the compliance bot makes the model reload (about 5 seconds each time), and that bot may wait longer.
 
 ## What changes
 
 - **Backend:** `rule_check.py` (new), `contract_review.py`, two settings (`review_rule_check`, on; `review_rule_check_max_s`, 240), the state field and report field for the warning, one degradation code. Each quick check is its own model call in the trace and in `turn_log`.
-- **Pane:** the amber line, and the wait message says "about 3½ minutes" instead of 1½ for NDAs. The type isn't known before the review, so for any contract it reads "about 1½ minutes, NDAs about 3½".
+- **Pane:** the amber line, and a new wait message. The type isn't known before the review, so for any contract it reads "reviews usually take about 1½ minutes, NDAs up to 5", which stays true with the switch off. "Still working" now starts at 5 minutes instead of 3, or every NDA review would show it.
 - **Docs:** architecture, operations, observability, shipped log, and a decision note with the measurements.
 
 Built after `fix/pane-lost-findings` is merged; this branch starts from it.
+
+## Before it is built
+
+A wording trial with the experiment code, because the tested wording would miss the second limit below on the older NDAs (6 of 11 serious problems rated Red). All seven NDAs we have, two reviews each, about 50 minutes on Spark, scored against the same limits. Two rounds at most. If both miss, nothing is built.
 
 ## Before it ships
 
