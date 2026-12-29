@@ -84,7 +84,11 @@ Expected: `pane event turn_waited review 36xxxx` and no `client_error`. In the p
 
 Expected: exactly the 7 known lines lose their quote, all in NDA-002; every other answer reads the same as with `frozen4`.
 
-- [ ] **Step 3: Run round 1** on Spark: the seven NDAs, two reviews each (`VARIANTS_ONLY=opt4`, about 50 minutes, in the background). Score against `expected-answers.md` with the pane's parser.
+- [x] **Step 3: Run round 1** (2026-12-29: missed all four limits: 54 of 62 found, 25 of 30 serious ones Red, state law Red 4 times, 18 extra Reds) on Spark: the seven NDAs, two reviews each (`VARIANTS_ONLY=opt4`, about 50 minutes, in the background). Score against `expected-answers.md` with the pane's parser.
+
+> **2026-12-29, waiting for the owner:** the question in step 4 does not work. In a short test it answered NO to "No legal retention copy" on three contracts that have none, so it would turn real Reds into Yellows. The same points asked as protections ("May the recipient keep a copy for legal purposes?") were right 58 of 70 times in one 3-9 second call. Using those instead changes the design (a written question list, not text generated from the playbook), so it needs approval.
+>
+> The quick checks repeat their answers within one state of the model server and change between states, so the two reviews of a contract must differ slightly (spacing) to count as two samples.
 
 - [ ] **Step 4: Only if round 1 misses "serious problems rated Red", run round 2** with one more change: each `RED IF REAL` candidate gets one more quick question, `Is this red flag, read literally, true of this contract? Answer YES or NO, then the contract's words that decide it.` YES becomes `RED, CONFIRMED TWICE`, with this line in `RESULTS_HEAD`: `RED, CONFIRMED TWICE is Red. Rate it lower only when you can quote the contract wording that gives the protection, and put that quote in the Issue cell.` NO becomes `YELLOW AT MOST`. All checks together must stay under 240 seconds.
 
